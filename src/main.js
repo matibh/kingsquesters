@@ -970,7 +970,7 @@ function addGrandCathedral() {
     addMesh(cathedral, new THREE.SphereGeometry(0.8, 10, 8), gold, { x: side * 8, y: 24.5, z: -55 });
   }
 
-  addMesh(cathedral, new THREE.CircleGeometry(8.4, 40), roseGlass, { x: 0, y: 39, z: -54.3 });
+  addMesh(cathedral, new THREE.CircleGeometry(8.4, 40), roseGlass, { x: 0, y: 39, z: -54.3 }, { y: Math.PI });
   addMesh(cathedral, new THREE.TorusGeometry(9.1, 0.65, 8, 40), gold, { x: 0, y: 39, z: -53.9 });
   for (const x of [-21, -14, 14, 21]) {
     addMesh(cathedral, new THREE.BoxGeometry(3.1, 12.5, 0.35), glass, { x, y: 17, z: -54.2 });

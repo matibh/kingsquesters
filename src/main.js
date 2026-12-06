@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import kingModelUrl from "../king-animations (1).glb?url";
+import { clone as cloneSkinnedModel } from "three/addons/utils/SkeletonUtils.js";
+import kingModelUrl from "../models/king-animations.glb?url";
 import "./style.css";
 
 const worldElement = document.querySelector("#world");
@@ -32,6 +33,7 @@ worldElement.appendChild(renderer.domElement);
 
 const clock = new THREE.Clock();
 const colliders = [];
+const circularColliders = [];
 const interactables = [];
 const villagers = [];
 const keys = new Set();
@@ -41,7 +43,7 @@ scene.add(world);
 
 const player = new THREE.Group();
 world.add(player);
-player.position.set(0, 0, 15);
+player.position.set(0, 0, 23);
 
 let kingModel = null;
 let mixer = null;
@@ -126,6 +128,16 @@ function addCollider(x, z, width, depth, padding = 0.65) {
     minZ: z - depth / 2 - padding,
     maxZ: z + depth / 2 + padding
   });
+}
+
+function addCircularCollider(x, z, radius) {
+  circularColliders.push({ x, z, radius });
+}
+
+function isInsideCircularCollider(x, z, extraRadius = 0) {
+  return circularColliders.some((collider) => (
+    Math.hypot(x - collider.x, z - collider.z) < collider.radius + extraRadius
+  ));
 }
 
 function addGround() {
@@ -546,6 +558,146 @@ function makeLeafTexture() {
   return texture;
 }
 
+
+function createTreeInscriptionMaterial() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext("2d");
+
+  const stone = ctx.createLinearGradient(0, 0, 1024, 512);
+  stone.addColorStop(0, "#17291f");
+  stone.addColorStop(0.5, "#294232");
+  stone.addColorStop(1, "#101d18");
+  ctx.fillStyle = stone;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  // Faint engraved stone grain.
+  let seed = 74129;
+  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 900; i += 1) {
+    ctx.globalAlpha = 0.035 + random() * 0.075;
+    ctx.fillStyle = random() > 0.5 ? "#d8c38c" : "#050d09";
+    const width = 1 + random() * 8;
+    ctx.fillRect(random() * 1024, random() * 512, width, 1 + random() * 3);
+  }
+  ctx.globalAlpha = 1;
+
+  // Double gold border and leaf-like corner ornaments.
+  ctx.strokeStyle = "#d8b76d";
+  ctx.lineWidth = 9;
+  ctx.strokeRect(22, 22, 980, 468);
+  ctx.strokeStyle = "#795d32";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(39, 39, 946, 434);
+
+  for (const x of [74, 950]) {
+    for (const y of [78, 434]) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.strokeStyle = "#e2c37b";
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(0, 32);
+      ctx.quadraticCurveTo(-38, -5, 0, -33);
+      ctx.quadraticCurveTo(39, -3, 0, 32);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, 28);
+      ctx.lineTo(0, -27);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#f3d995";
+  ctx.shadowColor = "rgba(240,190,91,.45)";
+  ctx.shadowBlur = 18;
+  ctx.font = "bold 51px Georgia";
+  ctx.fillText("EL ÁRBOL DE LOS PRIMEROS DÍAS", 512, 112);
+  ctx.shadowBlur = 0;
+
+  ctx.strokeStyle = "rgba(226,190,112,.75)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(170, 158);
+  ctx.lineTo(854, 158);
+  ctx.stroke();
+
+  ctx.fillStyle = "#f0ead6";
+  ctx.font = "30px Georgia";
+  const lines = [
+    "Antes de los reyes y de los caminos,",
+    "sus raíces ya abrazaban esta tierra.",
+    "De sus ramas nació el refugio;",
+    "de su sombra, la paz de Albor.",
+    "Mientras una sola hoja resista al invierno,",
+    "el reino nunca estará solo."
+  ];
+  lines.forEach((line, index) => ctx.fillText(line, 512, 210 + index * 42));
+
+  ctx.fillStyle = "#e9c878";
+  ctx.font = "bold 24px Georgia";
+  ctx.fillText("QUIEN PROTEGE LA RAÍZ, PROTEGE EL REINO.", 512, 467);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return new THREE.MeshStandardMaterial({
+    map: texture,
+    color: "#ffffff",
+    roughness: 0.9,
+    metalness: 0.08,
+    emissive: "#30210b",
+    emissiveIntensity: 0.12
+  });
+}
+
+function addTreeAltar() {
+  const altar = new THREE.Group();
+  altar.position.set(0, 0, 18.35);
+  world.add(altar);
+
+  const darkStone = material("#4e5b5d", 0.92);
+  const paleStone = material("#aeb9ac", 0.94);
+  const goldStone = material("#c8a65a", 0.68);
+
+  // Escalinata baja y bloque ceremonial.
+  addMesh(altar, new THREE.BoxGeometry(5.0, 0.34, 2.9), darkStone, { x: 0, y: 0.17, z: 0 });
+  addMesh(altar, new THREE.BoxGeometry(4.35, 0.3, 2.45), paleStone, { x: 0, y: 0.48, z: 0 });
+  addMesh(altar, new THREE.BoxGeometry(3.9, 0.38, 1.85), darkStone, { x: 0, y: 0.82, z: -0.12 });
+
+  // Monumental inscription slab facing the approach from the south.
+  addMesh(altar, new THREE.BoxGeometry(3.85, 2.55, 0.42), darkStone, { x: 0, y: 2.25, z: -0.42 });
+  addMesh(altar, new THREE.BoxGeometry(3.55, 2.28, 0.1), goldStone, { x: 0, y: 2.25, z: -0.155 });
+  const inscription = addMesh(
+    altar,
+    new THREE.PlaneGeometry(3.38, 2.08),
+    createTreeInscriptionMaterial(),
+    { x: 0, y: 2.25, z: -0.095 }
+  );
+  inscription.rotation.y = Math.PI;
+
+  // Crown-like stone leaves above the tablet.
+  addMesh(altar, new THREE.ConeGeometry(0.48, 1.0, 5), mats.leafGold, { x: 0, y: 4.0, z: -0.42 });
+  for (const side of [-1, 1]) {
+    addMesh(altar, new THREE.CylinderGeometry(0.12, 0.16, 2.0, 7), paleStone, { x: side * 1.8, y: 1.45, z: -0.42 });
+    addMesh(altar, new THREE.SphereGeometry(0.22, 8, 6), goldStone, { x: side * 1.8, y: 2.55, z: -0.42 });
+  }
+
+  addCollider(0, 18.35, 4.5, 2.2, 0.35);
+  interactables.push({
+    name: "Altar del Árbol Ancestral",
+    x: 0,
+    z: 21.2,
+    radius: 4.8,
+    description: "La inscripción está dedicada al Árbol de los Primeros Días: «Antes de los reyes y de los caminos, sus raíces ya abrazaban esta tierra. De sus ramas nació el refugio; de su sombra, la paz de Albor. Mientras una sola hoja resista al invierno, el reino nunca estará solo. Quien protege la raíz, protege el reino».\n\nLos antiguos reyes juraban proteger este árbol antes de sentarse en el trono.",
+    hint: "Presioná E para leer la inscripción del altar."
+  });
+}
+
 function addGiantTree() {
   const tree = new THREE.Group();
   tree.position.set(0, 0, 4);
@@ -685,42 +837,137 @@ function addGiantTree() {
   undergrowth.instanceMatrix.needsUpdate = true;
   tree.add(undergrowth);
 
-  addCollider(0, 4, 11.5, 11.5, 0.6);
+  // El límite circular cubre todo el cantero elevado, no solo el tronco.
+  addCircularCollider(0, 4, 11.55);
+  addTreeAltar();
 }
+
+const npcModelAssets = Object.entries(import.meta.glob("../models/*.glb", {
+  eager: true,
+  query: "?url",
+  import: "default"
+}))
+  .filter(([path]) => !path.toLowerCase().endsWith("/king-animations.glb"))
+  .map(([path, url]) => ({ path, url }))
+  .sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
+
+const npcGltfLoader = new GLTFLoader();
+const npcGltfCache = new Map();
+let npcModelDeck = [];
+
+function shuffleNpcAssets(items) {
+  const shuffled = [...items];
+  for (let i = shuffled.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled;
+}
+
+function nextNpcModelAsset() {
+  if (!npcModelDeck.length) npcModelDeck = shuffleNpcAssets(npcModelAssets);
+  return npcModelDeck.pop();
+}
+
+async function loadNpcModel(villager, asset) {
+  try {
+    if (!npcGltfCache.has(asset.url)) {
+      npcGltfCache.set(asset.url, npcGltfLoader.loadAsync(asset.url));
+    }
+    const gltf = await npcGltfCache.get(asset.url);
+    const character = cloneSkinnedModel(gltf.scene);
+
+    const bounds = new THREE.Box3().setFromObject(character);
+    const size = new THREE.Vector3();
+    bounds.getSize(size);
+    const scale = 1.72 / Math.max(size.y, 0.01);
+    character.scale.setScalar(scale);
+    character.position.y = -bounds.min.y * scale;
+    character.traverse((child) => {
+      if (child.isMesh) {
+        child.castShadow = false;
+        child.receiveShadow = false;
+        child.frustumCulled = true;
+      }
+    });
+    villager.group.add(character);
+    villager.fallbackVisual.visible = false;
+    villager.modelPath = asset.path;
+
+    const normalizeAnimationName = (name) => name.toLowerCase().replaceAll(" ", "").replaceAll("_", "").replaceAll("-", "");
+    const findClip = (target) => gltf.animations.find((clip) => normalizeAnimationName(clip.name) === target);
+    const walkRelaxClip = findClip("walkrelax") || findClip("walk") || findClip("walkgolem");
+    const idleClip = findClip("idle") || gltf.animations[0];
+    const mixer = new THREE.AnimationMixer(character);
+    const walkAction = walkRelaxClip ? mixer.clipAction(walkRelaxClip) : null;
+
+    if (walkAction) {
+      walkAction.timeScale = 1.0;
+      walkAction.play();
+    } else if (idleClip) {
+      mixer.clipAction(idleClip).play();
+    }
+
+    villager.animationMixer = mixer;
+  } catch (error) {
+    console.error("No se pudo cargar el modelo del aldeano:", asset.path, error);
+  }
+}
+
+function loadRandomVillagerModels() {
+  if (!npcModelAssets.length) {
+    console.warn("No hay GLB de aldeanos dentro de models/.");
+    return;
+  }
+
+  // Una baraja sin repetición: con los 100 GLB actuales cada aldeano recibe
+  // una variante distinta. Solo se vuelve a mezclar cuando se agotan.
+  const assignment = shuffleNpcAssets(villagers);
+  assignment.forEach((villager) => {
+    const asset = nextNpcModelAsset();
+    if (asset) void loadNpcModel(villager, asset);
+  });
+}
+
 function addVillager(x, z, color, name, message) {
   const group = new THREE.Group();
   group.position.set(x, 0, z);
   world.add(group);
 
+  const fallbackVisual = new THREE.Group();
+  group.add(fallbackVisual);
   const robeMat = material(color);
   const skinMat = material("#edbd91");
   const hairPalette = ["#3b2b24", "#6b4328", "#242b32", "#b77736"];
   const hairMat = material(hairPalette[villagers.length % hairPalette.length]);
-  addMesh(group, new THREE.CylinderGeometry(0.34, 0.48, 1.0, 7), robeMat, { x: 0, y: 0.95, z: 0 });
-  addMesh(group, new THREE.BoxGeometry(0.66, 0.14, 0.5), mats.wood, { x: 0, y: 0.72, z: 0 });
-  addMesh(group, new THREE.SphereGeometry(0.31, 10, 8), skinMat, { x: 0, y: 1.67, z: 0 });
-  addMesh(group, new THREE.SphereGeometry(0.25, 8, 6), hairMat, { x: 0, y: 1.84, z: -0.08 });
-  addMesh(group, new THREE.SphereGeometry(0.045, 6, 5), mats.dark, { x: -0.11, y: 1.7, z: 0.27 });
-  addMesh(group, new THREE.SphereGeometry(0.045, 6, 5), mats.dark, { x: 0.11, y: 1.7, z: 0.27 });
+  addMesh(fallbackVisual, new THREE.CylinderGeometry(0.34, 0.48, 1.0, 7), robeMat, { x: 0, y: 0.95, z: 0 });
+  addMesh(fallbackVisual, new THREE.BoxGeometry(0.66, 0.14, 0.5), mats.wood, { x: 0, y: 0.72, z: 0 });
+  addMesh(fallbackVisual, new THREE.SphereGeometry(0.31, 10, 8), skinMat, { x: 0, y: 1.67, z: 0 });
+  addMesh(fallbackVisual, new THREE.SphereGeometry(0.25, 8, 6), hairMat, { x: 0, y: 1.84, z: -0.08 });
+  addMesh(fallbackVisual, new THREE.SphereGeometry(0.045, 6, 5), mats.dark, { x: -0.11, y: 1.7, z: 0.27 });
+  addMesh(fallbackVisual, new THREE.SphereGeometry(0.045, 6, 5), mats.dark, { x: 0.11, y: 1.7, z: 0.27 });
   const hatVariant = villagers.length % 3;
   if (hatVariant === 0) {
-    addMesh(group, new THREE.CylinderGeometry(0.38, 0.38, 0.12, 8), mats.wood, { x: 0, y: 2.0, z: 0 });
-    addMesh(group, new THREE.ConeGeometry(0.34, 0.55, 6), mats.plasterGold, { x: 0, y: 2.28, z: 0 });
+    addMesh(fallbackVisual, new THREE.CylinderGeometry(0.38, 0.38, 0.12, 8), mats.wood, { x: 0, y: 2.0, z: 0 });
+    addMesh(fallbackVisual, new THREE.ConeGeometry(0.34, 0.55, 6), mats.plasterGold, { x: 0, y: 2.28, z: 0 });
   } else if (hatVariant === 1) {
-    addMesh(group, new THREE.CylinderGeometry(0.42, 0.42, 0.1, 8), hairMat, { x: 0, y: 2.0, z: 0 });
+    addMesh(fallbackVisual, new THREE.CylinderGeometry(0.42, 0.42, 0.1, 8), hairMat, { x: 0, y: 2.0, z: 0 });
   } else {
-    addMesh(group, new THREE.SphereGeometry(0.34, 8, 6), robeMat, { x: 0, y: 1.92, z: -0.03 });
+    addMesh(fallbackVisual, new THREE.SphereGeometry(0.34, 8, 6), robeMat, { x: 0, y: 1.92, z: -0.03 });
   }
-  addMesh(group, new THREE.BoxGeometry(0.12, 0.65, 0.16), robeMat, { x: -0.42, y: 1.03, z: 0 });
-  addMesh(group, new THREE.BoxGeometry(0.12, 0.65, 0.16), robeMat, { x: 0.42, y: 1.03, z: 0 });
-  addMesh(group, new THREE.SphereGeometry(0.14, 7, 6), skinMat, { x: -0.42, y: 0.72, z: 0.02 });
-  addMesh(group, new THREE.SphereGeometry(0.14, 7, 6), skinMat, { x: 0.42, y: 0.72, z: 0.02 });
+  addMesh(fallbackVisual, new THREE.BoxGeometry(0.12, 0.65, 0.16), robeMat, { x: -0.42, y: 1.03, z: 0 });
+  addMesh(fallbackVisual, new THREE.BoxGeometry(0.12, 0.65, 0.16), robeMat, { x: 0.42, y: 1.03, z: 0 });
+  addMesh(fallbackVisual, new THREE.SphereGeometry(0.14, 7, 6), skinMat, { x: -0.42, y: 0.72, z: 0.02 });
+  addMesh(fallbackVisual, new THREE.SphereGeometry(0.14, 7, 6), skinMat, { x: 0.42, y: 0.72, z: 0.02 });
 
   villagers.push({
     group,
+    fallbackVisual,
     home: new THREE.Vector3(x, 0, z),
     phase: Math.random() * Math.PI * 2,
-    radius: 1.1 + Math.random() * 1.4
+    radius: 1.1 + Math.random() * 1.4,
+    animationMixer: null,
+    modelPath: null
   });
 
   interactables.push({
@@ -795,7 +1042,7 @@ function leaveInterior() {
   if (index >= 0) interactables.splice(index, 1);
   exitInteractable = null;
   activeInterior = null;
-  player.position.set(0, 0, 15);
+  player.position.set(0, 0, 23);
   locationName.textContent = "Plaza del reino";
 }
 
@@ -883,8 +1130,8 @@ function addEnvironment() {
     addHouse("Casa del pueblo", x, z, wall, roof, 6.5 + (index % 3) * 0.25, 5.8, 3.8 + (index % 2) * 0.2);
   });
 
-  addVillager(-7, 9, "#9a5948", "Marta, la panadera", "«Majestad, el mercado está tranquilo hoy. Ojalá lleguen nuevos aventureros pronto». ");
-  addVillager(8, 13, "#54717b", "Tomás, el campesino", "«Majestad, mis campos están creciendo bien. Pero necesito protegerlos de los lobos». ");
+  addVillager(-14, 13, "#9a5948", "Marta, la panadera", "«Majestad, el mercado está tranquilo hoy. Ojalá lleguen nuevos aventureros pronto». ");
+  addVillager(14, 15, "#54717b", "Tomás, el campesino", "«Majestad, mis campos están creciendo bien. Pero necesito protegerlos de los lobos». ");
   addVillager(-22, 16, "#6c7950", "Aldo, el viajero", "«He oído historias de ruinas antiguas más allá de las murallas». ");
   addVillager(22, -1, "#8b6545", "Elena, la mercader", "«Puedo conseguir mercancías de otros reinos cuando el comercio esté abierto». ");
   addVillager(-34, -43, "#526b86", "Bruno, maestro del gremio", "«El gremio está abierto, Majestad. Siempre buscamos héroes dispuestos a explorar tierras peligrosas». ");
@@ -1043,6 +1290,7 @@ function isBlocked(x, z) {
     return x - origin.x < -8.1 || x - origin.x > 8.1 || z < -7.1 || z > 7.1;
   }
   if (x < -65.5 || x > 65.5 || z < -65.5 || z > 65.5) return true;
+  if (isInsideCircularCollider(x, z, 0.55)) return true;
   return colliders.some((box) => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ);
 }
 
@@ -1088,12 +1336,23 @@ function updatePlayer(delta) {
   if (mixer) mixer.update(delta);
 }
 
-function updateVillagers() {
+function updateVillagers(delta) {
   villagers.forEach((villager) => {
-    villager.phase += 0.35 * clock.getDelta();
-    villager.group.position.x = villager.home.x + Math.sin(villager.phase) * villager.radius;
-    villager.group.position.z = villager.home.z + Math.cos(villager.phase * 0.7) * villager.radius * 0.55;
-    villager.group.rotation.y = Math.sin(villager.phase) * 0.45;
+    villager.phase += delta * 0.35;
+    const nextX = villager.home.x + Math.sin(villager.phase) * villager.radius;
+    const nextZ = villager.home.z + Math.cos(villager.phase * 0.7) * villager.radius * 0.55;
+
+    if (!isInsideCircularCollider(nextX, nextZ, 0.55)) {
+      villager.group.position.x = nextX;
+      villager.group.position.z = nextZ;
+    }
+
+    const directionX = Math.cos(villager.phase) * villager.radius;
+    const directionZ = -Math.sin(villager.phase * 0.7) * villager.radius * 0.385;
+    if (Math.abs(directionX) + Math.abs(directionZ) > 0.001) {
+      villager.group.rotation.y = Math.atan2(directionX, directionZ);
+    }
+    villager.animationMixer?.update(delta);
   });
 }
 
@@ -1230,20 +1489,16 @@ function animate() {
   updatePlayer(delta);
   updateCamera(delta);
   updateNearby();
-  villagers.forEach((villager) => {
-    villager.phase += delta * 0.35;
-    villager.group.position.x = villager.home.x + Math.sin(villager.phase) * villager.radius;
-    villager.group.position.z = villager.home.z + Math.cos(villager.phase * 0.7) * villager.radius * 0.55;
-    villager.group.rotation.y = Math.sin(villager.phase) * 0.45;
-  });
+  updateVillagers(delta);
   renderer.render(scene, camera);
 }
 
 async function start() {
   addLights();
   addEnvironment();
-  camera.position.set(0, 5.5, 23);
-  camera.lookAt(0, 1, 15);
+  loadRandomVillagerModels();
+  camera.position.set(0, 5.5, 31);
+  camera.lookAt(0, 1, 23);
 
   await loadKing();
   loadingProgress.style.width = "100%";

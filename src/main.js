@@ -20,12 +20,11 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color("#b8d5d2");
 scene.fog = new THREE.Fog("#b8d5d2", 72, 170);
 
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 280);
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.8));
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 500);
+const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
 renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.enabled = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
@@ -57,7 +56,30 @@ let nearestInteractable = null;
 let dialogOpen = false;
 let toastTimeout = null;
 let elapsed = 0;
+let activeInterior = null;
+let exitInteractable = null;
 
+function makePatternTexture(base, accent, seed = 1) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128; canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = base; ctx.fillRect(0, 0, 128, 128);
+  let value = seed >>> 0;
+  const random = () => { value = (value * 1664525 + 1013904223) >>> 0; return value / 4294967296; };
+  for (let i = 0; i < 420; i += 1) {
+    ctx.globalAlpha = 0.035 + random() * 0.12;
+    ctx.fillStyle = accent;
+    const size = 1 + random() * 5;
+    ctx.fillRect(random() * 128, random() * 128, size, size * (0.5 + random()));
+  }
+  ctx.globalAlpha = 1;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(2, 2);
+  texture.anisotropy = 2;
+  return texture;
+}
 const material = (color, roughness = 1) => new THREE.MeshStandardMaterial({ color, roughness });
 const mats = {
   grass: material("#789b61"),
@@ -79,13 +101,18 @@ const mats = {
   trunk: material("#76553a"),
   iron: material("#59615e", 0.65)
 };
+mats.grass.map = makePatternTexture("#789b61", "#d1dba0", 17);
+mats.path.map = makePatternTexture("#b9aa8b", "#f2e4c5", 29);
+mats.stone.map = makePatternTexture("#858980", "#d7d2c0", 41);
+mats.wood.map = makePatternTexture("#694a32", "#c08b54", 53);
+mats.roof.map = makePatternTexture("#79483b", "#d58a67", 67);
 
 function addMesh(parent, geometry, mat, position, rotation) {
   const mesh = new THREE.Mesh(geometry, mat);
   mesh.position.set(position.x || 0, position.y || 0, position.z || 0);
   if (rotation) mesh.rotation.set(rotation.x || 0, rotation.y || 0, rotation.z || 0);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
   parent.add(mesh);
   return mesh;
 }
@@ -392,8 +419,75 @@ function addVillager(x, z, color, name, message) {
   });
 }
 
+
+const interiorRooms = new Map();
+function createInteriorRoom(name, index) {
+  const origin = new THREE.Vector3(220 + index * 32, 0, 0);
+  const room = new THREE.Group();
+  room.position.copy(origin);
+  world.add(room);
+  const floorMat = new THREE.MeshStandardMaterial({ color: "#8d7558", map: makePatternTexture("#8d7558", "#d9b98a", 80 + index), roughness: 1 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: "#d7c7a5", map: makePatternTexture("#d7c7a5", "#fff0cb", 90 + index), roughness: 1 });
+  addMesh(room, new THREE.BoxGeometry(18, 0.35, 16), floorMat, { x: 0, y: -0.18, z: 0 });
+  addMesh(room, new THREE.BoxGeometry(18, 5.5, 0.6), wallMat, { x: 0, y: 2.55, z: -8 });
+  addMesh(room, new THREE.BoxGeometry(0.6, 5.5, 16), wallMat, { x: -9, y: 2.55, z: 0 });
+  addMesh(room, new THREE.BoxGeometry(0.6, 5.5, 16), wallMat, { x: 9, y: 2.55, z: 0 });
+  addMesh(room, new THREE.BoxGeometry(6.2, 5.5, 0.6), wallMat, { x: -5.9, y: 2.55, z: 8 });
+  addMesh(room, new THREE.BoxGeometry(6.2, 5.5, 0.6), wallMat, { x: 5.9, y: 2.55, z: 8 });
+  for (const x of [-7, -3.5, 0, 3.5, 7]) addMesh(room, new THREE.BoxGeometry(0.22, 0.25, 15), mats.wood, { x, y: 5.1, z: 0 });
+  const lamp = new THREE.MeshStandardMaterial({ color: "#ffd88a", emissive: "#e6a84e", emissiveIntensity: 0.45 });
+  for (const x of [-6.5, 6.5]) {
+    addMesh(room, new THREE.BoxGeometry(0.35, 0.5, 0.25), mats.iron, { x, y: 3.1, z: -7.55 });
+    addMesh(room, new THREE.SphereGeometry(0.22, 8, 6), lamp, { x, y: 3.35, z: -7.35 });
+  }
+  if (name === "Herrería") {
+    addMesh(room, new THREE.BoxGeometry(4.5, 1.1, 2), mats.wood, { x: -3, y: 0.55, z: -2 });
+    addMesh(room, new THREE.BoxGeometry(1.3, 1.1, 1.3), mats.iron, { x: 3.5, y: 0.55, z: -3 });
+    addMesh(room, new THREE.CylinderGeometry(0.65, 0.8, 0.8, 8), mats.iron, { x: 3.5, y: 1.5, z: -3 });
+  } else if (name === "Gremio de aventureros") {
+    addMesh(room, new THREE.BoxGeometry(6.5, 1.2, 2), mats.wood, { x: 0, y: 0.6, z: -3.2 });
+    addMesh(room, new THREE.BoxGeometry(3.8, 2.3, 0.18), mats.woodLight, { x: 0, y: 2.1, z: -7.55 });
+  } else if (name === "Taberna") {
+    for (const x of [-5, 0, 5]) {
+      addMesh(room, new THREE.CylinderGeometry(1, 1, 0.25, 8), mats.wood, { x, y: 1.15, z: -1 });
+      addMesh(room, new THREE.CylinderGeometry(0.12, 0.12, 1.1, 6), mats.wood, { x, y: 0.58, z: -1 });
+    }
+    addMesh(room, new THREE.BoxGeometry(7, 1.5, 1.2), mats.wood, { x: 0, y: 0.75, z: -6 });
+  } else {
+    addMesh(room, new THREE.BoxGeometry(5.8, 1.15, 2), mats.wood, { x: 0, y: 0.58, z: -2 });
+    addMesh(room, new THREE.BoxGeometry(2.2, 1, 1.2), mats.plasterGold, { x: 0, y: 1.55, z: -2 });
+  }
+  room.visible = false;
+  interiorRooms.set(name, { room, origin });
+}
+function prepareInteriors() {
+  ["Castillo real", "Taberna", "Gremio de aventureros", "Herrería"].forEach(createInteriorRoom);
+}
+function enterInterior(name) {
+  const interior = interiorRooms.get(name);
+  if (!interior || activeInterior) return;
+  activeInterior = name;
+  interior.room.visible = true;
+  player.position.set(interior.origin.x, 0, 4.5);
+  player.rotation.y = Math.PI;
+  exitInteractable = { name: "Salir al reino", x: interior.origin.x, z: 6.2, radius: 3.5, description: "La puerta te devuelve a las calles de Albor.", hint: "Presioná E para salir." };
+  interactables.push(exitInteractable);
+  locationName.textContent = name === "Castillo real" ? "Interior del castillo" : "Interior: " + name;
+}
+function leaveInterior() {
+  if (!activeInterior) return;
+  interiorRooms.get(activeInterior).room.visible = false;
+  const index = interactables.indexOf(exitInteractable);
+  if (index >= 0) interactables.splice(index, 1);
+  exitInteractable = null;
+  activeInterior = null;
+  player.position.set(0, 0, 15);
+  locationName.textContent = "Plaza del reino";
+}
+
 function addEnvironment() {
   addGround();
+  prepareInteriors();
 
   // Avenidas principales y calles de los nuevos barrios.
   addRoadStrip(0, 60, 0, -16, 5.4);
@@ -506,8 +600,7 @@ function addLights() {
 
   const sun = new THREE.DirectionalLight("#fff0d1", 3.1);
   sun.position.set(-24, 40, 20);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.castShadow = false;
   sun.shadow.camera.left = -88;
   sun.shadow.camera.right = 88;
   sun.shadow.camera.top = 88;
@@ -576,7 +669,7 @@ function loadKing() {
           walkAction = mixer.clipAction(golemWalkClip || fallbackWalkClip);
           sprintAction = mixer.clipAction(sprintClip || golemWalkClip || fallbackWalkClip);
           idleAction.timeScale = 0.8;
-          walkAction.timeScale = 1.0;
+          walkAction.timeScale = 1.65;
           sprintAction.timeScale = 0.72;
           idleAction.play();
           activeAction = idleAction;
@@ -603,6 +696,10 @@ function loadKing() {
 }
 
 function isBlocked(x, z) {
+  if (activeInterior) {
+    const origin = interiorRooms.get(activeInterior).origin;
+    return x - origin.x < -8.1 || x - origin.x > 8.1 || z < -7.1 || z > 7.1;
+  }
   if (x < -65.5 || x > 65.5 || z < -65.5 || z > 65.5) return true;
   return colliders.some((box) => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ);
 }
@@ -640,7 +737,7 @@ function updatePlayer(delta) {
     if (running) {
       setActiveAnimation(sprintAction || walkAction, 0.72);
     } else {
-      setActiveAnimation(walkAction, 1.0);
+      setActiveAnimation(walkAction, 1.65);
     }
   } else if (idleAction) {
     setActiveAnimation(idleAction, 0.8);
@@ -733,6 +830,11 @@ function showToast(message) {
 function interact() {
   if (dialogOpen) return;
   if (nearestInteractable) {
+    if (nearestInteractable.name === "Salir al reino") { leaveInterior(); return; }
+    if (["Castillo real", "Taberna", "Gremio de aventureros", "Herrería"].includes(nearestInteractable.name)) {
+      enterInterior(nearestInteractable.name);
+      return;
+    }
     openDialog(nearestInteractable);
   } else {
     showToast("No hay nadie cerca para interactuar.");
@@ -774,7 +876,7 @@ function onResize() {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.8));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
 }
 
 function animate() {

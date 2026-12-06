@@ -18,9 +18,9 @@ const toastElement = document.querySelector("#toast");
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#b8d5d2");
-scene.fog = new THREE.Fog("#b8d5d2", 48, 112);
+scene.fog = new THREE.Fog("#b8d5d2", 72, 170);
 
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 180);
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 280);
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.8));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -100,8 +100,8 @@ function addCollider(x, z, width, depth, padding = 0.65) {
 }
 
 function addGround() {
-  addMesh(world, new THREE.PlaneGeometry(112, 112), mats.grass, { x: 0, y: -0.09, z: 0 }, { x: -Math.PI / 2 });
-  const patchGeometry = new THREE.CircleGeometry(16, 32);
+  addMesh(world, new THREE.PlaneGeometry(164, 164), mats.grass, { x: 0, y: -0.09, z: 0 }, { x: -Math.PI / 2 });
+  const patchGeometry = new THREE.CircleGeometry(25, 40);
   const patch = addMesh(world, patchGeometry, mats.grassLight, { x: 0, y: -0.075, z: 5 }, { x: -Math.PI / 2 });
   patch.scale.set(1.2, 0.82, 1);
 }
@@ -166,37 +166,89 @@ function addLantern(x, z) {
   addMesh(group, new THREE.ConeGeometry(0.38, 0.3, 4), mats.wood, { x: 0, y: 3.02, z: 0 });
 }
 
+function createBuildingSign(label) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 128;
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#463528";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.strokeStyle = "#d4b77d";
+  context.lineWidth = 9;
+  context.strokeRect(8, 8, canvas.width - 16, canvas.height - 16);
+  context.fillStyle = "#f3dfb2";
+  context.font = "bold 42px Georgia";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText(label.toUpperCase(), canvas.width / 2, canvas.height / 2, 460);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map: texture, roughness: 0.92 });
+}
+
 function addHouse(name, x, z, color, roofColor, width = 7, depth = 6, height = 4.1) {
   const group = new THREE.Group();
   group.position.set(x, 0, z);
   world.add(group);
 
-  addMesh(group, new THREE.BoxGeometry(width, height, depth), material(color), { x: 0, y: height / 2, z: 0 });
-  addMesh(group, new THREE.ConeGeometry(width * 0.76, 2.6, 4), material(roofColor), { x: 0, y: height + 1.2, z: 0 }, { y: Math.PI / 4 });
-  addMesh(group, new THREE.BoxGeometry(1.25, 2.25, 0.16), mats.wood, { x: 0, y: 1.12, z: depth / 2 + 0.09 });
-  addMesh(group, new THREE.BoxGeometry(0.95, 1.05, 0.13), mats.dark, { x: -width * 0.29, y: 2.45, z: depth / 2 + 0.1 });
-  addMesh(group, new THREE.BoxGeometry(0.95, 1.05, 0.13), mats.dark, { x: width * 0.29, y: 2.45, z: depth / 2 + 0.1 });
-  addMesh(group, new THREE.BoxGeometry(1.12, 0.12, 0.22), mats.woodLight, { x: -width * 0.29, y: 2.45, z: depth / 2 + 0.18 });
-  addMesh(group, new THREE.BoxGeometry(1.12, 0.12, 0.22), mats.woodLight, { x: width * 0.29, y: 2.45, z: depth / 2 + 0.18 });
+  const wallMaterial = material(color);
+  const roofMaterial = material(roofColor);
+  const frontZ = depth / 2;
+
+  // Cimientos, fachada y techo.
+  addMesh(group, new THREE.BoxGeometry(width + 0.45, 0.42, depth + 0.45), mats.stone, { x: 0, y: 0.21, z: 0 });
+  addMesh(group, new THREE.BoxGeometry(width, height, depth), wallMaterial, { x: 0, y: height / 2 + 0.25, z: 0 });
+  addMesh(group, new THREE.ConeGeometry(width * 0.76, 2.8, 4), roofMaterial, { x: 0, y: height + 1.65, z: 0 }, { y: Math.PI / 4 });
+
+  // Puerta, ventanas y marcos de madera.
+  addMesh(group, new THREE.BoxGeometry(1.25, 2.25, 0.18), mats.wood, { x: 0, y: 1.35, z: frontZ + 0.11 });
+  addMesh(group, new THREE.SphereGeometry(0.075, 8, 6), mats.plasterGold, { x: 0.42, y: 1.25, z: frontZ + 0.22 });
+  for (const side of [-1, 1]) {
+    const windowX = side * width * 0.29;
+    addMesh(group, new THREE.BoxGeometry(1.02, 1.08, 0.16), mats.dark, { x: windowX, y: 2.75, z: frontZ + 0.12 });
+    addMesh(group, new THREE.BoxGeometry(1.18, 0.12, 0.22), mats.woodLight, { x: windowX, y: 2.75, z: frontZ + 0.2 });
+    addMesh(group, new THREE.BoxGeometry(0.12, 1.2, 0.22), mats.woodLight, { x: windowX, y: 2.75, z: frontZ + 0.2 });
+    addMesh(group, new THREE.BoxGeometry(0.12, 1.2, 0.22), mats.woodLight, { x: windowX, y: 2.75, z: frontZ + 0.2 });
+  }
+  addMesh(group, new THREE.BoxGeometry(Math.min(width * 0.52, 4.2), 0.16, 0.28), mats.wood, { x: 0, y: 2.92, z: frontZ + 0.23 });
+  addMesh(group, new THREE.PlaneGeometry(Math.min(width * 0.5, 4.0), 0.86), createBuildingSign(name), { x: 0, y: 2.93, z: frontZ + 0.39 });
+
+  // Chimenea y detalles laterales.
+  addMesh(group, new THREE.BoxGeometry(0.72, 1.75, 0.8), mats.stone, { x: width * 0.29, y: height + 1.65, z: -depth * 0.23 });
+  addMesh(group, new THREE.BoxGeometry(0.9, 0.18, 0.95), mats.stoneLight, { x: width * 0.29, y: height + 2.55, z: -depth * 0.23 });
+  addMesh(group, new THREE.BoxGeometry(0.18, height, 0.18), mats.woodLight, { x: -width / 2 + 0.18, y: height / 2 + 0.25, z: frontZ + 0.08 });
+  addMesh(group, new THREE.BoxGeometry(0.18, height, 0.18), mats.woodLight, { x: width / 2 - 0.18, y: height / 2 + 0.25, z: frontZ + 0.08 });
 
   if (name === "Herrería") {
-    addMesh(group, new THREE.BoxGeometry(1.2, 0.75, 0.9), mats.iron, { x: -width / 2 - 0.8, y: 0.4, z: 0.4 });
-    addMesh(group, new THREE.CylinderGeometry(0.12, 0.12, 1.5, 6), mats.iron, { x: -width / 2 - 0.9, y: 2.0, z: -1.3 });
+    addMesh(group, new THREE.BoxGeometry(1.2, 0.75, 0.9), mats.iron, { x: -width / 2 - 0.8, y: 0.78, z: 0.4 });
+    addMesh(group, new THREE.CylinderGeometry(0.12, 0.12, 1.5, 6), mats.iron, { x: -width / 2 - 0.9, y: 2.4, z: -1.3 });
+    addMesh(group, new THREE.BoxGeometry(2.2, 0.18, 1.2), mats.wood, { x: 0, y: 2.7, z: frontZ + 1.15 });
   }
-  if (name === "Herbalista") {
-    addMesh(group, new THREE.BoxGeometry(1.3, 1.2, 0.55), mats.wood, { x: width / 2 + 0.65, y: 0.6, z: 0.3 });
+  if (name === "Herbalista" || name === "Hospital") {
+    addMesh(group, new THREE.BoxGeometry(1.3, 1.2, 0.55), mats.wood, { x: width / 2 + 0.65, y: 0.85, z: 0.3 });
     for (let i = 0; i < 3; i += 1) {
-      addMesh(group, new THREE.CylinderGeometry(0.12, 0.15, 0.48, 7), i === 1 ? mats.leafLight : mats.woodLight, { x: width / 2 + 0.65 + (i - 1) * 0.35, y: 1.45, z: 0.25 });
+      addMesh(group, new THREE.CylinderGeometry(0.12, 0.15, 0.48, 7), i === 1 ? mats.leafLight : mats.woodLight, { x: width / 2 + 0.65 + (i - 1) * 0.35, y: 1.7, z: 0.25 });
     }
   }
+  if (["Gremio de aventureros", "Cuarteles", "Templo", "Residencia noble"].includes(name)) {
+    for (const side of [-1, 1]) {
+      addMesh(group, new THREE.CylinderGeometry(0.17, 0.22, 2.8, 8), mats.stoneLight, { x: side * width * 0.34, y: 1.7, z: frontZ + 0.42 });
+    }
+    addMesh(group, new THREE.BoxGeometry(width * 0.65, 0.22, 1.0), mats.wood, { x: 0, y: 2.95, z: frontZ + 0.48 });
+  }
+  if (name === "Establos" || name === "Granja") {
+    addMesh(group, new THREE.BoxGeometry(1.1, 1.0, 0.12), mats.wood, { x: -width * 0.3, y: 0.95, z: frontZ + 0.2 });
+    addMesh(group, new THREE.BoxGeometry(1.1, 1.0, 0.12), mats.wood, { x: width * 0.3, y: 0.95, z: frontZ + 0.2 });
+  }
+
   addCollider(x, z, width + 1.1, depth + 1.1, 0.8);
   interactables.push({
     name,
     x,
-    z: z + depth / 2 + 2.8,
-    radius: 3.8,
+    z: z + depth / 2 + 3.1,
+    radius: 4.3,
     description: getBuildingDescription(name),
-    hint: "Acercate para conocer este lugar."
+    hint: "Acercate a la entrada y presioná E."
   });
   return group;
 }
@@ -207,7 +259,16 @@ function getBuildingDescription(name) {
     "Herrería": "El herrero trabaja desde temprano. Aquí vas a poder comprar, fabricar y mejorar las armas y armaduras de tus aventureros.",
     "Herbalista": "La herbalista conoce las plantas del reino y sus propiedades. Podrás comprar remedios, investigar enfermedades y negociar antídotos.",
     "Mercado": "Los comerciantes ofrecen alimentos, materiales y mercancías. Desde aquí podrás desarrollar el comercio del reino.",
-    "Casa del pueblo": "Las viviendas forman el corazón del reino. Sus habitantes tendrán trabajos, necesidades, historias y problemas que podrán llegar hasta tu trono."
+    "Casa del pueblo": "Las viviendas forman el corazón del reino. Sus habitantes tendrán trabajos, necesidades, historias y problemas que podrán llegar hasta tu trono.",
+    "Gremio de aventureros": "El gremio es el punto de encuentro de héroes y mercenarios. Aquí podrás conocer aventureros, formar equipos y encargar expediciones.",
+    "Cuarteles": "Los soldados entrenan aquí. Podrás reclutar guardias, organizar patrullas y preparar la defensa de las murallas.",
+    "Templo": "El templo reúne a la comunidad y a sus figuras religiosas. Podrás celebrar ceremonias, pedir consejo y tratar asuntos de fe.",
+    "Establos": "Los cuidadores alojan caballos y animales de carga. Aquí podrás preparar monturas, transporte y caravanas.",
+    "Granja": "La granja produce alimentos y materias primas. Su producción ayudará a abastecer a la población.",
+    "Carpintería": "Los carpinteros fabrican muebles, herramientas y materiales para ampliar los edificios del reino.",
+    "Residencia noble": "Una familia noble vive aquí. Sus alianzas, disputas y casamientos pueden influir en la política del reino.",
+    "Almacén real": "Aquí se guardan los recursos del reino. Más adelante podrás organizar reservas de alimentos, materiales y equipamiento.",
+    "Hospital": "Los sanadores atienden a los enfermos y heridos. Podrás financiar tratamientos y organizar la respuesta ante epidemias."
   };
   return descriptions[name] || "Este lugar formará parte de la vida cotidiana del reino.";
 }
@@ -255,37 +316,39 @@ function addCastle() {
 
 function addWallsAndGate() {
   const wallMaterial = mats.stone;
-  const wallHeight = 4.2;
+  const wallHeight = 4.8;
   const wallY = wallHeight / 2;
+  const edge = 68;
+  const span = edge * 2;
 
   function wall(x, z, width, depth) {
     addMesh(world, new THREE.BoxGeometry(width, wallHeight, depth), wallMaterial, { x, y: wallY, z });
     const count = Math.floor(width / 2.2);
     for (let i = 0; i <= count; i += 1) {
       const px = x - width / 2 + (width * i) / Math.max(count, 1);
-      addMesh(world, new THREE.BoxGeometry(0.9, 0.75, depth + 0.15), mats.stoneLight, { x: px, y: wallHeight + 0.25, z });
+      addMesh(world, new THREE.BoxGeometry(0.9, 0.8, depth + 0.15), mats.stoneLight, { x: px, y: wallHeight + 0.25, z });
     }
   }
 
-  wall(0, -44, 88, 1.8);
-  wall(-44, 0, 1.8, 88);
-  wall(44, 0, 1.8, 88);
-  wall(-23, 44, 42, 1.8);
-  wall(23, 44, 42, 1.8);
+  wall(0, -edge, span, 1.8);
+  wall(-edge, 0, 1.8, span);
+  wall(edge, 0, 1.8, span);
+  wall(-35, edge, 66, 1.8);
+  wall(35, edge, 66, 1.8);
 
-  for (const x of [-3.5, 3.5]) {
-    addMesh(world, new THREE.BoxGeometry(2.5, 7.2, 2.6), mats.stone, { x, y: 3.6, z: 44 });
-    addMesh(world, new THREE.ConeGeometry(1.8, 2.3, 4), mats.roof, { x, y: 8.3, z: 44 }, { y: Math.PI / 4 });
+  for (const x of [-3.8, 3.8]) {
+    addMesh(world, new THREE.BoxGeometry(2.8, 8.2, 2.8), mats.stone, { x, y: 4.1, z: edge });
+    addMesh(world, new THREE.ConeGeometry(2.0, 2.6, 4), mats.roof, { x, y: 9.5, z: edge }, { y: Math.PI / 4 });
   }
-  const gateTop = addMesh(world, new THREE.BoxGeometry(5.1, 1.8, 2.4), mats.stone, { x: 0, y: 6.6, z: 44 });
+  const gateTop = addMesh(world, new THREE.BoxGeometry(5.5, 2.0, 2.7), mats.stone, { x: 0, y: 7.4, z: edge });
   gateTop.castShadow = true;
 
   colliders.push(
-    { minX: -45, maxX: -43, minZ: -44, maxZ: 44 },
-    { minX: 43, maxX: 45, minZ: -44, maxZ: 44 },
-    { minX: -44, maxX: 44, minZ: -45, maxZ: -43 },
-    { minX: -44, maxX: -3.9, minZ: 43, maxZ: 45 },
-    { minX: 3.9, maxX: 44, minZ: 43, maxZ: 45 }
+    { minX: -69, maxX: -67, minZ: -68, maxZ: 68 },
+    { minX: 67, maxX: 69, minZ: -68, maxZ: 68 },
+    { minX: -68, maxX: 68, minZ: -69, maxZ: -67 },
+    { minX: -68, maxX: -4.4, minZ: 67, maxZ: 69 },
+    { minX: 4.4, maxX: 68, minZ: 67, maxZ: 69 }
   );
 }
 
@@ -332,19 +395,36 @@ function addVillager(x, z, color, name, message) {
 function addEnvironment() {
   addGround();
 
-  addRoadStrip(0, 38, 0, -13, 5.2);
-  addRoadStrip(-2, 7, -15, 7, 3.8);
-  addRoadStrip(2, 7, 15, 7, 3.8);
+  // Avenidas principales y calles de los nuevos barrios.
+  addRoadStrip(0, 60, 0, -16, 5.4);
+  addRoadStrip(-2, 7, -15, 7, 4.0);
+  addRoadStrip(2, 7, 15, 7, 4.0);
   addRoadStrip(-15, 6, -15, -11, 3.5);
   addRoadStrip(15, 6, 15, -11, 3.5);
   addRoadStrip(0, -11, 0, -17, 4.2);
-  addRoadStrip(-3, 18, -22, 18, 3.1);
-  addRoadStrip(3, 18, 22, 18, 3.1);
+  addRoadStrip(-3, 18, -22, 18, 3.2);
+  addRoadStrip(3, 18, 22, 18, 3.2);
+  addRoadStrip(-62, -39, 62, -39, 4.2);
+  addRoadStrip(-62, 36, 62, 36, 4.2);
+  addRoadStrip(-44, -60, -44, 61, 3.8);
+  addRoadStrip(44, -60, 44, 61, 3.8);
+  addRoadStrip(-62, 57, 62, 57, 3.4);
+  addRoadStrip(-34, -39, -34, -47, 3.2);
+  addRoadStrip(34, -39, 34, -47, 3.2);
+  addRoadStrip(44, -39, 44, -57, 3.1);
+  addRoadStrip(14, -57, 44, -57, 3.1);
+  addRoadStrip(-44, -13, -51, -13, 3.0);
+  addRoadStrip(44, -13, 51, -13, 3.0);
+  addRoadStrip(-44, 30, -51, 30, 3.0);
+  addRoadStrip(44, 30, 51, 30, 3.0);
+  addRoadStrip(-34, 36, -34, 44, 3.2);
+  addRoadStrip(34, 36, 34, 44, 3.2);
 
   addCastle();
   addWallsAndGate();
   addFountain();
 
+  // Distrito central: comercio, oficios y viviendas originales.
   addHouse("Taberna", -17, 7, "#c9ad83", "#78483b", 7.5, 6.5, 4.2);
   addHouse("Herrería", 17, 7, "#b9a17d", "#4e5557", 7.3, 6.5, 4.0);
   addHouse("Herbalista", -17, -11, "#d3c49f", "#64734b", 6.8, 6.0, 3.9);
@@ -354,23 +434,60 @@ function addEnvironment() {
   addHouse("Casa del pueblo", -27, 22, "#d8c39a", "#68774f", 6.6, 6.0, 3.9);
   addHouse("Casa del pueblo", 27, 22, "#d8c39a", "#68774f", 6.6, 6.0, 3.9);
 
+  // Distrito norte: aventureros, defensa, templo y familias nobles.
+  addHouse("Gremio de aventureros", -34, -52, "#c9b18a", "#6c493c", 10.2, 8.2, 5.2);
+  addHouse("Cuarteles", 34, -52, "#b9b19b", "#59636a", 10.0, 8.2, 5.1);
+  addHouse("Templo", 0, -63, "#d8d0ba", "#687c78", 11.5, 9.0, 5.8);
+  addHouse("Carpintería", -53, -16, "#c5a47b", "#78543c", 8.2, 6.8, 4.2);
+  addHouse("Residencia noble", 53, -16, "#d8c7a6", "#73504a", 9.0, 7.2, 4.8);
+
+  // Distrito sur: producción, salud, almacenamiento y establos.
+  addHouse("Almacén real", -53, 27, "#bda77f", "#6c5945", 8.5, 7.2, 4.2);
+  addHouse("Hospital", 53, 27, "#ddd3b8", "#71836a", 8.8, 7.4, 4.5);
+  addHouse("Establos", -34, 48, "#b99a72", "#765039", 10.2, 8.5, 4.5);
+  addHouse("Granja", 34, 48, "#c8b58c", "#718052", 10.5, 8.8, 4.4);
+
+  // Más viviendas para dar escala a la ciudad.
+  const homes = [
+    [-54, 5], [54, 5], [-54, 19], [54, 19],
+    [-54, 43], [54, 43], [-19, 58], [19, 58],
+    [-50, -32], [50, -32]
+  ];
+  homes.forEach(([x, z], index) => {
+    const palettes = [
+      ["#d8c39a", "#68774f"], ["#d4bd96", "#865345"],
+      ["#d9c9a8", "#5e7479"], ["#cbb18a", "#79503d"]
+    ];
+    const [wall, roof] = palettes[index % palettes.length];
+    addHouse("Casa del pueblo", x, z, wall, roof, 6.5 + (index % 3) * 0.25, 5.8, 3.8 + (index % 2) * 0.2);
+  });
+
   addVillager(-7, 9, "#9a5948", "Marta, la panadera", "«Majestad, el mercado está tranquilo hoy. Ojalá lleguen nuevos aventureros pronto». ");
   addVillager(8, 13, "#54717b", "Tomás, el campesino", "«Majestad, mis campos están creciendo bien. Pero necesito protegerlos de los lobos». ");
   addVillager(-22, 16, "#6c7950", "Aldo, el viajero", "«He oído historias de ruinas antiguas más allá de las murallas». ");
   addVillager(22, -1, "#8b6545", "Elena, la mercader", "«Puedo conseguir mercancías de otros reinos cuando el comercio esté abierto». ");
+  addVillager(-34, -43, "#526b86", "Bruno, maestro del gremio", "«El gremio está abierto, Majestad. Siempre buscamos héroes dispuestos a explorar tierras peligrosas». ");
+  addVillager(34, -43, "#59665d", "Capitana del cuartel", "«Puedo entrenar guardias y organizar patrullas para proteger a los habitantes». ");
+  addVillager(-34, 57, "#8a684d", "Cuidador de establos", "«Tenemos caballos listos para las caravanas y los viajes del reino». ");
+  addVillager(34, 58, "#647b4e", "Granjera", "«Una buena cosecha mantiene contento al pueblo y lleno el almacén real». ");
 
-  addLantern(-8, 7);
-  addLantern(8, 7);
-  addLantern(-8, -9);
-  addLantern(8, -9);
-  addLantern(-4, 28);
-  addLantern(4, 28);
+  // Iluminación y vegetación de los barrios.
+  for (const z of [-39, 7, 36, 57]) {
+    addLantern(-8, z);
+    addLantern(8, z);
+  }
+  addLantern(-44, -22);
+  addLantern(44, -22);
+  addLantern(-44, 23);
+  addLantern(44, 23);
 
   const treeSpots = [
-    [-37, -34], [-32, -28], [-37, -18], [-35, 2], [-36, 16], [-35, 31],
-    [37, -34], [33, -27], [37, -16], [36, 3], [36, 17], [35, 32],
-    [-25, -37], [-17, -37], [-8, -37], [8, -37], [18, -37], [26, -37],
-    [-31, 34], [-20, 35], [20, 35], [30, 35]
+    [-63, -61], [-57, -62], [-62, -28], [-63, 2], [-62, 48], [-61, 63],
+    [63, -61], [57, -62], [62, -28], [63, 2], [62, 48], [61, 63],
+    [-25, -66], [-17, -66], [-8, -66], [8, -66], [18, -66], [26, -66],
+    [-25, 66], [-17, 66], [-8, 66], [8, 66], [18, 66], [26, 66],
+    [-60, -48], [-60, -5], [-60, 17], [-60, 39],
+    [60, -48], [60, -5], [60, 17], [60, 39]
   ];
   treeSpots.forEach((spot, index) => addTree(spot[0], spot[1], 0.82 + Math.random() * 0.38, index));
 }
@@ -383,10 +500,10 @@ function addLights() {
   sun.position.set(-24, 40, 20);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -58;
-  sun.shadow.camera.right = 58;
-  sun.shadow.camera.top = 58;
-  sun.shadow.camera.bottom = -58;
+  sun.shadow.camera.left = -88;
+  sun.shadow.camera.right = 88;
+  sun.shadow.camera.top = 88;
+  sun.shadow.camera.bottom = -88;
   sun.shadow.normalBias = 0.04;
   scene.add(sun);
 }
@@ -451,7 +568,7 @@ function loadKing() {
           walkAction = mixer.clipAction(golemWalkClip || fallbackWalkClip);
           sprintAction = mixer.clipAction(sprintClip || golemWalkClip || fallbackWalkClip);
           idleAction.timeScale = 0.8;
-          walkAction.timeScale = 0.68;
+          walkAction.timeScale = 1.0;
           sprintAction.timeScale = 0.72;
           idleAction.play();
           activeAction = idleAction;
@@ -478,7 +595,7 @@ function loadKing() {
 }
 
 function isBlocked(x, z) {
-  if (x < -41.5 || x > 41.5 || z < -41.5 || z > 41.5) return true;
+  if (x < -65.5 || x > 65.5 || z < -65.5 || z > 65.5) return true;
   return colliders.some((box) => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ);
 }
 
@@ -515,7 +632,7 @@ function updatePlayer(delta) {
     if (running) {
       setActiveAnimation(sprintAction || walkAction, 0.72);
     } else {
-      setActiveAnimation(walkAction, 0.68);
+      setActiveAnimation(walkAction, 1.0);
     }
   } else if (idleAction) {
     setActiveAnimation(idleAction, 0.8);
@@ -572,6 +689,12 @@ function updateNearby() {
     locationName.textContent = "Distrito del castillo";
   } else if (player.position.z > 30) {
     locationName.textContent = "Puerta principal";
+  } else if (player.position.z < -42 && Math.abs(player.position.x) < 48) {
+    locationName.textContent = "Distrito norte";
+  } else if (player.position.z > 38) {
+    locationName.textContent = "Distrito sur";
+  } else if (Math.abs(player.position.x) > 40) {
+    locationName.textContent = "Barrio exterior";
   } else {
     locationName.textContent = "Calles de Albor";
   }

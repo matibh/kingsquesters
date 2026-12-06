@@ -440,7 +440,7 @@ function loadKing() {
 
         if (gltf.animations && gltf.animations.length) {
           mixer = new THREE.AnimationMixer(kingModel);
-          const normalizeName = (name) => name.toLowerCase().replace(/[\\s_-]/g, "");
+          const normalizeName = (name) => name.toLowerCase().replaceAll(" ", "").replaceAll("_", "").replaceAll("-", "");
           const findClip = (predicate) => gltf.animations.find((clip) => predicate(normalizeName(clip.name)));
           const idleClip = findClip((name) => /idle|stand|breath|wait/.test(name)) || gltf.animations[0];
           const golemWalkClip = findClip((name) => name === "walkgolem");

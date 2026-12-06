@@ -649,8 +649,8 @@ function addWallsAndGate() {
   wall(0, -edge, span, 1.8);
   wall(-edge, 0, 1.8, span);
   wall(edge, 0, 1.8, span);
-  wall(-35, edge, edge - 35, 1.8);
-  wall(35, edge, edge - 35, 1.8);
+  wall(-(edge + 10) / 2, edge, edge - 10, 1.8);
+  wall((edge + 10) / 2, edge, edge - 10, 1.8);
 
   for (const x of [-8, 8]) {
     addMesh(world, new THREE.BoxGeometry(5.5, 16, 5.5), mats.stone, { x, y: 8, z: edge });
@@ -1326,6 +1326,7 @@ function createInteriorRoom(name, index, roomKey) {
   }
   room.visible = false;
   interiorRooms.set(roomKey, { room, origin, name });
+  return interiorRooms.get(roomKey);
 }
 function enterInterior(building) {
   if (!building || activeInterior) return;
@@ -1674,7 +1675,7 @@ function updateVillagers(delta) {
 
     if (!isInsideCircularCollider(nextX, nextZ, 0.55)) {
       villager.group.position.x = nextX;
-      villager.group.position.y = activeInterior ? 0 : terrainHeight(nextX, nextZ);
+      villager.group.position.y = terrainHeight(nextX, nextZ);
       villager.group.position.z = nextZ;
     }
 

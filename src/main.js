@@ -466,17 +466,227 @@ function addWallsAndGate() {
   );
 }
 
-function addFountain() {
-  const group = new THREE.Group();
-  group.position.set(0, 0, 4);
-  world.add(group);
-  addMesh(group, new THREE.CylinderGeometry(3.1, 3.5, 0.8, 12), mats.stone, { x: 0, y: 0.4, z: 0 });
-  addMesh(group, new THREE.CylinderGeometry(2.75, 2.75, 0.12, 12), mats.water, { x: 0, y: 0.86, z: 0 });
-  addMesh(group, new THREE.CylinderGeometry(0.65, 0.8, 1.6, 8), mats.stoneLight, { x: 0, y: 1.1, z: 0 });
-  addMesh(group, new THREE.SphereGeometry(0.55, 8, 6), mats.water, { x: 0, y: 2.05, z: 0 });
-  addCollider(0, 4, 5.5, 5.5, 0.55);
+function makeBarkTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256; canvas.height = 512;
+  const ctx = canvas.getContext("2d");
+  const gradient = ctx.createLinearGradient(0, 0, 256, 0);
+  gradient.addColorStop(0, "#402719");
+  gradient.addColorStop(0.28, "#895536");
+  gradient.addColorStop(0.52, "#b17b4d");
+  gradient.addColorStop(0.78, "#704329");
+  gradient.addColorStop(1, "#3b2418");
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 256, 512);
+  let seed = 48371;
+  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  for (let i = 0; i < 180; i += 1) {
+    const x = random() * 256;
+    ctx.strokeStyle = random() > 0.5 ? "#e5b37a" : "#28180f";
+    ctx.globalAlpha = 0.06 + random() * 0.15;
+    ctx.lineWidth = 1 + random() * 6;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.bezierCurveTo(x + (random() - 0.5) * 20, 160, x + (random() - 0.5) * 16, 350, x + (random() - 0.5) * 10, 512);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 12; i += 1) {
+    ctx.globalAlpha = 0.13;
+    ctx.strokeStyle = "#24170f";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.ellipse(20 + random() * 216, random() * 512, 4 + random() * 5, 10 + random() * 12, random(), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(1.6, 1.5);
+  texture.anisotropy = 2;
+  return texture;
 }
 
+function makeLeafTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128; canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  const gradient = ctx.createLinearGradient(30, 8, 95, 120);
+  gradient.addColorStop(0, "#b9ef76");
+  gradient.addColorStop(0.45, "#65bd45");
+  gradient.addColorStop(1, "#28733a");
+  ctx.beginPath();
+  ctx.moveTo(64, 5);
+  ctx.bezierCurveTo(104, 34, 94, 87, 64, 123);
+  ctx.bezierCurveTo(34, 87, 24, 34, 64, 5);
+  ctx.closePath();
+  ctx.fillStyle = gradient;
+  ctx.fill();
+  ctx.strokeStyle = "rgba(231,255,184,.78)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(64, 13);
+  ctx.quadraticCurveTo(66, 65, 64, 116);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(28,91,39,.55)";
+  ctx.lineWidth = 1.1;
+  for (let i = 0; i < 5; i += 1) {
+    const y = 29 + i * 15;
+    const reach = 10 + i * 1.5;
+    ctx.beginPath();
+    ctx.moveTo(64, y);
+    ctx.lineTo(64 - reach * 1.5, y - 10);
+    ctx.moveTo(64, y);
+    ctx.lineTo(64 + reach * 1.5, y - 10);
+    ctx.stroke();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 2;
+  return texture;
+}
+
+function addGiantTree() {
+  const tree = new THREE.Group();
+  tree.position.set(0, 0, 4);
+  world.add(tree);
+
+  // Gran pedestal circular de piedra: reemplaza por completo la fuente.
+  addMesh(tree, new THREE.CylinderGeometry(10.35, 10.75, 0.52, 48), mats.stone, { x: 0, y: 0.26, z: 0 });
+  addMesh(tree, new THREE.TorusGeometry(10.2, 0.2, 7, 56), mats.stoneLight, { x: 0, y: 0.54, z: 0 }, { x: Math.PI / 2 });
+  addMesh(tree, new THREE.CylinderGeometry(7.0, 7.5, 0.12, 40), mats.pathDark, { x: 0, y: 0.57, z: 0 });
+
+  const barkTexture = makeBarkTexture();
+  const bark = new THREE.MeshStandardMaterial({
+    map: barkTexture, bumpMap: barkTexture, bumpScale: 0.11,
+    color: "#f0d0a2", roughness: 0.96
+  });
+
+  // Tronco alto y macizo, con taper natural.
+  const trunk = addMesh(tree, new THREE.CylinderGeometry(1.18, 2.65, 17, 14, 8), bark, { x: 0.2, y: 8.55, z: 0 });
+  trunk.rotation.z = -0.025;
+  trunk.rotation.x = 0.018;
+
+  const up = new THREE.Vector3(0, 1, 0);
+  const dummy = new THREE.Object3D();
+  function addLimbInstances(items, topRadius, bottomRadius) {
+    const mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(topRadius, bottomRadius, 1, 9, 2), bark, items.length);
+    items.forEach((item, index) => {
+      const direction = item.to.clone().sub(item.from);
+      dummy.position.copy(item.from).add(item.to).multiplyScalar(0.5);
+      dummy.quaternion.setFromUnitVectors(up, direction.clone().normalize());
+      dummy.scale.set(item.radius, direction.length(), item.radius);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(index, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.frustumCulled = true;
+    tree.add(mesh);
+  }
+
+  // Raíces extendidas y ramas principales, ambas instanciadas.
+  const roots = [];
+  for (let i = 0; i < 9; i += 1) {
+    const angle = (Math.PI * 2 * i) / 9 + 0.12;
+    const length = 5.1 + (i % 3) * 0.58;
+    roots.push({
+      from: new THREE.Vector3(0.12, 1.45, 0),
+      to: new THREE.Vector3(Math.cos(angle) * length, 0.19, Math.sin(angle) * length),
+      radius: 1.05 + (i % 2) * 0.13
+    });
+  }
+  addLimbInstances(roots, 0.08, 0.92);
+
+  const branches = [
+    [[0,5.4,0],[-7.0,12.4,1.4],0.76], [[0.1,6.8,0],[6.9,12.8,-1.8],0.73],
+    [[0.2,9,0],[-5.2,16.7,-4.1],0.61], [[0.2,9.8,0],[5.0,17.2,4.4],0.59],
+    [[0.35,11.2,0],[-8.3,18,-1],0.48], [[0.45,11.8,0],[8.1,18.5,0.5],0.48],
+    [[0.4,12.5,0],[-2.4,20,5.7],0.4], [[0.5,13.1,0],[2.7,20.7,-5.4],0.4]
+  ].map(([a,b,radius]) => ({
+    from: new THREE.Vector3(...a),
+    to: new THREE.Vector3(...b),
+    radius
+  }));
+  addLimbInstances(branches, 0.08, 0.62);
+
+  const palette = ["#1d6e35","#267d38","#329342","#43a747","#65bd4b","#85cb55","#9bd765"];
+  let seed = 91723;
+  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const randomColor = () => new THREE.Color(palette[Math.floor(random() * palette.length)]);
+
+  // Volumen de copa: una malla instanciada con 104 masas de hojas.
+  const canopy = new THREE.InstancedMesh(
+    new THREE.IcosahedronGeometry(1, 1),
+    new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.96, flatShading: true }),
+    104
+  );
+  for (let i = 0; i < 104; i += 1) {
+    const vertical = random() * 2 - 1;
+    const angle = random() * Math.PI * 2;
+    const radial = Math.cbrt(random()) * 0.98;
+    const horizontal = Math.sqrt(1 - vertical * vertical) * radial;
+    dummy.position.set(Math.cos(angle) * horizontal * 11.4, 21.8 + vertical * radial * 9.1, Math.sin(angle) * horizontal * 9.25);
+    const size = 1.45 + random() * 1.1;
+    dummy.scale.set(size * (0.9 + random() * 0.28), size * 0.82, size * (0.88 + random() * 0.26));
+    dummy.rotation.set(random() * Math.PI, random() * Math.PI * 2, random() * Math.PI);
+    dummy.updateMatrix();
+    canopy.setMatrixAt(i, dummy.matrix);
+    canopy.setColorAt(i, randomColor());
+  }
+  canopy.instanceMatrix.needsUpdate = true;
+  if (canopy.instanceColor) canopy.instanceColor.needsUpdate = true;
+  tree.add(canopy);
+
+  // 1.850 hojas reales texturizadas en una sola llamada de dibujo.
+  const leafMaterial = new THREE.MeshStandardMaterial({
+    map: makeLeafTexture(), alphaTest: 0.38, side: THREE.DoubleSide,
+    roughness: 0.96, metalness: 0
+  });
+  const leaves = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), leafMaterial, 1850);
+  const normal = new THREE.Vector3();
+  const forward = new THREE.Vector3(0, 0, 1);
+  const roll = new THREE.Quaternion();
+  for (let i = 0; i < 1850; i += 1) {
+    const vertical = random() * 1.86 - 0.93;
+    const angle = random() * Math.PI * 2;
+    const radial = 0.83 + random() * 0.19;
+    const horizontal = Math.sqrt(1 - vertical * vertical) * radial;
+    const dx = Math.cos(angle) * horizontal;
+    const dz = Math.sin(angle) * horizontal;
+    dummy.position.set(dx * 11.55, 21.8 + vertical * 9.15 * radial, dz * 9.45);
+    normal.set(dx / 11.55, vertical / 9.15, dz / 9.45).normalize();
+    dummy.quaternion.setFromUnitVectors(forward, normal);
+    roll.setFromAxisAngle(normal, random() * Math.PI * 2);
+    dummy.quaternion.multiply(roll);
+    dummy.scale.set(0.34 + random() * 0.22, 0.68 + random() * 0.48, 1);
+    dummy.updateMatrix();
+    leaves.setMatrixAt(i, dummy.matrix);
+    leaves.setColorAt(i, randomColor());
+  }
+  leaves.instanceMatrix.needsUpdate = true;
+  if (leaves.instanceColor) leaves.instanceColor.needsUpdate = true;
+  tree.add(leaves);
+
+  // Brotes decorativos alrededor de la base.
+  const undergrowth = new THREE.InstancedMesh(
+    new THREE.IcosahedronGeometry(0.42, 0),
+    new THREE.MeshStandardMaterial({ color: "#6dbb48", roughness: 1 }),
+    18
+  );
+  for (let i = 0; i < 18; i += 1) {
+    const angle = (Math.PI * 2 * i) / 18;
+    const radius = 7.0 + (i % 2) * 0.45;
+    dummy.position.set(Math.cos(angle) * radius, 0.62, Math.sin(angle) * radius);
+    dummy.scale.set(0.85 + (i % 3) * 0.12, 0.7 + (i % 2) * 0.1, 0.8 + (i % 4) * 0.08);
+    dummy.rotation.set(0, angle, 0);
+    dummy.updateMatrix();
+    undergrowth.setMatrixAt(i, dummy.matrix);
+  }
+  undergrowth.instanceMatrix.needsUpdate = true;
+  tree.add(undergrowth);
+
+  addCollider(0, 4, 11.5, 11.5, 0.6);
+}
 function addVillager(x, z, color, name, message) {
   const group = new THREE.Group();
   group.position.set(x, 0, z);
@@ -628,7 +838,7 @@ function addEnvironment() {
 
   addCastle();
   addWallsAndGate();
-  addFountain();
+  addGiantTree();
 
   // Distrito central: comercio, oficios y viviendas originales.
   addHouse("Taberna", -17, 7, "#c9ad83", "#78483b", 7.5, 6.5, 4.2);

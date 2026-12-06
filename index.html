@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#17251f" />
+    <meta name="description" content="King's Questers — construí tu reino, viví como rey y escribí tu propia historia." />
+    <title>King's Questers — Primer reino</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="world"></div>
+
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark">KQ</div>
+          <div>
+            <div class="brand-title">KING'S QUESTERS</div>
+            <div class="brand-subtitle">EL REINO DE ALBOR</div>
+          </div>
+        </div>
+        <div class="realm-stats">
+          <div class="stat"><span class="stat-icon">☼</span><span>DÍA 1</span></div>
+          <div class="stat"><span class="stat-icon">◇</span><span>250</span></div>
+          <div class="stat"><span class="stat-icon">♜</span><span>HONOR 50</span></div>
+        </div>
+      </header>
+
+      <div class="location-card">
+        <span class="location-kicker">UBICACIÓN</span>
+        <strong id="location-name">Plaza del reino</strong>
+      </div>
+
+      <div class="help-card">
+        <span class="help-dot"></span>
+        <span>WASD <b>MOVER</b></span>
+        <span>SHIFT <b>CORRER</b></span>
+        <span>ARASTRAR <b>MIRAR</b></span>
+        <span>E <b>INTERACTUAR</b></span>
+      </div>
+
+      <div id="interaction-prompt" class="interaction-prompt hidden">
+        <kbd>E</kbd>
+        <span id="prompt-label">Interactuar</span>
+      </div>
+
+      <div id="loading" class="loading-screen">
+        <div class="loading-emblem">KQ</div>
+        <div class="loading-title">KING'S QUESTERS</div>
+        <div class="loading-copy" id="loading-copy">Preparando el reino...</div>
+        <div class="loading-track"><div id="loading-progress"></div></div>
+      </div>
+
+      <div id="dialog-backdrop" class="dialog-backdrop hidden">
+        <section class="dialog-card" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+          <div class="dialog-eyebrow">REINO DE ALBOR</div>
+          <h1 id="dialog-title">Lugar</h1>
+          <p id="dialog-copy"></p>
+          <div class="dialog-footer">
+            <span id="dialog-hint">Esta interacción se ampliará más adelante.</span>
+            <button id="dialog-close" type="button">Continuar</button>
+          </div>
+        </section>
+      </div>
+
+      <div id="toast" class="toast hidden"></div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

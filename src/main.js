@@ -518,7 +518,7 @@ function updatePlayer(delta) {
       setActiveAnimation(walkAction, 0.68);
     }
   } else if (idleAction) {
-    setActiveAnimation(idleAction);
+    setActiveAnimation(idleAction, 0.8);
   }
 
   if (mixer) mixer.update(delta);

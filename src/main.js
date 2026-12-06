@@ -17,8 +17,8 @@ const dialogHint = document.querySelector("#dialog-hint");
 const toastElement = document.querySelector("#toast");
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color("#b8d5d2");
-scene.fog = new THREE.Fog("#b8d5d2", 72, 170);
+scene.background = new THREE.Color("#9fd8f6");
+scene.fog = new THREE.Fog("#9fd8f6", 90, 205);
 
 const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 500);
 const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: "high-performance" });
@@ -27,7 +27,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.16;
 worldElement.appendChild(renderer.domElement);
 
 const clock = new THREE.Clock();
@@ -82,30 +82,32 @@ function makePatternTexture(base, accent, seed = 1) {
 }
 const material = (color, roughness = 1) => new THREE.MeshStandardMaterial({ color, roughness });
 const mats = {
-  grass: material("#789b61"),
-  grassLight: material("#8eaa70"),
-  path: material("#c0b49a"),
-  pathDark: material("#9e927b"),
-  stone: material("#8b8e86"),
-  stoneLight: material("#b4b4a5"),
-  wood: material("#694a32"),
-  woodLight: material("#9a7047"),
-  roof: material("#79483b"),
-  roofBlue: material("#526b72"),
-  plaster: material("#e4d3ad"),
-  plasterGold: material("#c9ad79"),
-  dark: material("#303b37"),
-  water: new THREE.MeshStandardMaterial({ color: "#70b6c0", roughness: 0.25, metalness: 0.1 }),
-  leaf: material("#527a4a"),
-  leafLight: material("#749653"),
-  trunk: material("#76553a"),
-  iron: material("#59615e", 0.65)
+  grass: material("#4d9b43"),
+  grassLight: material("#91d45b"),
+  path: material("#d7b477"),
+  pathDark: material("#a97949"),
+  stone: material("#778c9b"),
+  stoneLight: material("#d1d9d5"),
+  wood: material("#754326"),
+  woodLight: material("#bd7b3d"),
+  roof: material("#c84632"),
+  roofBlue: material("#315fbd"),
+  plaster: material("#f1d18d"),
+  plasterGold: material("#f2c64d"),
+  dark: material("#263c46"),
+  water: new THREE.MeshStandardMaterial({ color: "#26afe5", roughness: 0.2, metalness: 0.12 }),
+  leaf: material("#287d3d"),
+  leafLight: material("#83d14b"),
+  trunk: material("#704225"),
+  iron: material("#596a73", 0.62),
+  leafGold: material("#c5a83f"),
+  leafDeep: material("#1d6338")
 };
-mats.grass.map = makePatternTexture("#789b61", "#d1dba0", 17);
-mats.path.map = makePatternTexture("#b9aa8b", "#f2e4c5", 29);
-mats.stone.map = makePatternTexture("#858980", "#d7d2c0", 41);
-mats.wood.map = makePatternTexture("#694a32", "#c08b54", 53);
-mats.roof.map = makePatternTexture("#79483b", "#d58a67", 67);
+mats.grass.map = makePatternTexture("#4d9b43", "#c4e879", 17);
+mats.path.map = makePatternTexture("#d1ad73", "#fff0bd", 29);
+mats.stone.map = makePatternTexture("#778c9b", "#dce5e8", 41);
+mats.wood.map = makePatternTexture("#754326", "#d18a45", 53);
+mats.roof.map = makePatternTexture("#c84632", "#ff9a58", 67);
 
 function addMesh(parent, geometry, mat, position, rotation) {
   const mesh = new THREE.Mesh(geometry, mat);
@@ -174,12 +176,23 @@ function addTree(x, z, scale = 1, variant = 0) {
   group.position.set(x, 0, z);
   group.scale.setScalar(scale);
   world.add(group);
-  addMesh(group, new THREE.CylinderGeometry(0.22, 0.34, 1.8, 6), mats.trunk, { x: 0, y: 0.9, z: 0 });
-  const leafMat = variant % 2 ? mats.leafLight : mats.leaf;
-  const crown = addMesh(group, new THREE.ConeGeometry(1.25, 2.6, 7), leafMat, { x: 0, y: 2.65, z: 0 });
-  crown.rotation.y = Math.random() * Math.PI;
-  const crown2 = addMesh(group, new THREE.ConeGeometry(0.9, 1.8, 7), leafMat, { x: 0.15, y: 3.35, z: 0.05 });
-  crown2.rotation.y = Math.random() * Math.PI;
+  const trunkHeight = variant % 3 === 2 ? 2.2 : 1.8;
+  addMesh(group, new THREE.CylinderGeometry(0.2, 0.34, trunkHeight, 6), mats.trunk, { x: 0, y: trunkHeight / 2, z: 0 });
+  const leafMat = [mats.leaf, mats.leafLight, mats.leafDeep, mats.leafGold][variant % 4];
+  if (variant % 3 === 1) {
+    addMesh(group, new THREE.IcosahedronGeometry(1.35, 1), leafMat, { x: 0, y: 2.75, z: 0 });
+    addMesh(group, new THREE.IcosahedronGeometry(1.0, 1), leafMat, { x: -0.72, y: 2.45, z: 0.12 });
+    addMesh(group, new THREE.IcosahedronGeometry(1.0, 1), leafMat, { x: 0.72, y: 2.45, z: -0.12 });
+  } else if (variant % 3 === 2) {
+    for (let layer = 0; layer < 3; layer += 1) {
+      const crown = addMesh(group, new THREE.ConeGeometry(1.55 - layer * 0.3, 2.0, 7), leafMat, { x: 0, y: 2.4 + layer * 0.85, z: 0 });
+      crown.rotation.y = variant * 0.27;
+    }
+  } else {
+    const crown = addMesh(group, new THREE.ConeGeometry(1.45, 2.8, 7), leafMat, { x: 0, y: 2.65, z: 0 });
+    crown.rotation.y = variant * 0.31;
+    addMesh(group, new THREE.ConeGeometry(1.05, 2.0, 7), mats.leafLight, { x: 0.12, y: 3.45, z: 0.04 });
+  }
   return group;
 }
 
@@ -213,13 +226,25 @@ function createBuildingSign(label) {
   return new THREE.MeshStandardMaterial({ map: texture, roughness: 0.92 });
 }
 
+const houseMaterialCache = new Map();
+function getHouseMaterial(color, type) {
+  const key = type + ":" + color;
+  if (houseMaterialCache.has(key)) return houseMaterialCache.get(key);
+  let seed = 0;
+  for (let i = 0; i < key.length; i += 1) seed = (seed * 31 + key.charCodeAt(i)) >>> 0;
+  const texture = makePatternTexture(color, type === "roof" ? "#ffffff" : "#5b3927", seed);
+  texture.repeat.set(type === "roof" ? 1.5 : 2.2, type === "roof" ? 1.5 : 2.2);
+  const mat = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.96 });
+  houseMaterialCache.set(key, mat);
+  return mat;
+}
 function addHouse(name, x, z, color, roofColor, width = 7, depth = 6, height = 4.1) {
   const group = new THREE.Group();
   group.position.set(x, 0, z);
   world.add(group);
 
-  const wallMaterial = material(color);
-  const roofMaterial = material(roofColor);
+  const wallMaterial = getHouseMaterial(color, "wall");
+  const roofMaterial = getHouseMaterial(roofColor, "roof");
   const frontZ = depth / 2;
 
   // Cimientos, fachada y techo.
@@ -302,45 +327,107 @@ function getBuildingDescription(name) {
 
 function addCastle() {
   const castle = new THREE.Group();
-  castle.position.set(0, 0, -27);
+  castle.position.set(0, 0, -29);
   world.add(castle);
 
-  addMesh(castle, new THREE.BoxGeometry(17, 8, 11), mats.stoneLight, { x: 0, y: 4, z: 0 });
-  addMesh(castle, new THREE.BoxGeometry(11, 11, 8), mats.stone, { x: 0, y: 5.5, z: -1.1 });
-  addMesh(castle, new THREE.ConeGeometry(4.5, 4, 4), mats.roofBlue, { x: 0, y: 13, z: -1.1 }, { y: Math.PI / 4 });
+  const gold = material("#f2c34e", 0.55);
+  const royalBlue = material("#2858aa");
+  const bannerRed = material("#bd3038");
+  const darkWindow = material("#263b55");
+  const warmWindow = new THREE.MeshStandardMaterial({ color: "#ffd978", emissive: "#db9b2c", emissiveIntensity: 0.28 });
+  const paleStone = material("#d8e0dc");
+  const deepStone = material("#6f8291");
 
+  // Gran plataforma y cuerpo principal del castillo.
+  addMesh(castle, new THREE.BoxGeometry(30, 0.9, 26), mats.stone, { x: 0, y: 0.35, z: 0 });
+  addMesh(castle, new THREE.BoxGeometry(24, 10.5, 19), paleStone, { x: 0, y: 5.6, z: 0 });
+  addMesh(castle, new THREE.BoxGeometry(25, 0.7, 20), deepStone, { x: 0, y: 1.0, z: 0 });
+
+  // Keep central elevado, con tejado azul real y remates dorados.
+  addMesh(castle, new THREE.BoxGeometry(15.5, 7.2, 12.5), mats.stoneLight, { x: 0, y: 13.6, z: -2.5 });
+  addMesh(castle, new THREE.ConeGeometry(10.0, 6.2, 4), royalBlue, { x: 0, y: 20.3, z: -2.5 }, { y: Math.PI / 4 });
+  addMesh(castle, new THREE.SphereGeometry(0.68, 10, 8), gold, { x: 0, y: 23.5, z: -2.5 });
+
+  // Cuatro grandes torres con almenas y techos cónicos.
   for (const side of [-1, 1]) {
     for (const front of [-1, 1]) {
-      const tx = side * 7.1;
-      const tz = front * 4.2;
-      addMesh(castle, new THREE.CylinderGeometry(1.35, 1.55, 10.2, 8), mats.stone, { x: tx, y: 5.1, z: tz });
-      addMesh(castle, new THREE.ConeGeometry(1.65, 3.5, 8), mats.roof, { x: tx, y: 11.9, z: tz });
-      addMesh(castle, new THREE.CylinderGeometry(1.4, 1.4, 0.55, 8), mats.stoneLight, { x: tx, y: 10.4, z: tz });
+      const tx = side * 12.1;
+      const tz = front * 9.7;
+      addMesh(castle, new THREE.CylinderGeometry(2.05, 2.35, 15.5, 10), deepStone, { x: tx, y: 7.75, z: tz });
+      addMesh(castle, new THREE.CylinderGeometry(2.2, 2.2, 0.65, 10), paleStone, { x: tx, y: 15.35, z: tz });
+      for (let i = 0; i < 8; i += 1) {
+        const angle = (Math.PI * 2 * i) / 8;
+        addMesh(castle, new THREE.BoxGeometry(0.72, 0.9, 0.72), paleStone, {
+          x: tx + Math.cos(angle) * 2.0, y: 15.95, z: tz + Math.sin(angle) * 2.0
+        });
+      }
+      addMesh(castle, new THREE.ConeGeometry(2.7, 5.3, 8), front > 0 ? mats.roof : royalBlue, { x: tx, y: 18.9, z: tz });
+      addMesh(castle, new THREE.SphereGeometry(0.22, 8, 6), gold, { x: tx, y: 21.55, z: tz });
     }
   }
 
-  addMesh(castle, new THREE.BoxGeometry(2.2, 4.5, 0.2), mats.wood, { x: 0, y: 2.25, z: 5.62 });
-  addMesh(castle, new THREE.BoxGeometry(0.85, 1.35, 0.18), mats.dark, { x: -4.5, y: 5.0, z: 5.62 });
-  addMesh(castle, new THREE.BoxGeometry(0.85, 1.35, 0.18), mats.dark, { x: 4.5, y: 5.0, z: 5.62 });
-
-  for (let x = -7.5; x <= 7.5; x += 1.5) {
-    addMesh(castle, new THREE.BoxGeometry(0.72, 0.72, 0.72), mats.stoneLight, { x, y: 8.35, z: 0 });
+  // Alas laterales y contrafuertes para que el conjunto tenga más volumen.
+  for (const side of [-1, 1]) {
+    addMesh(castle, new THREE.BoxGeometry(5.5, 7.2, 13), mats.stoneLight, { x: side * 9.3, y: 4.0, z: -1.0 });
+    for (const z of [-5.5, 3.5]) {
+      addMesh(castle, new THREE.BoxGeometry(0.9, 8.8, 1.1), paleStone, { x: side * 11.2, y: 4.5, z });
+    }
   }
 
-  addCollider(0, -27, 20, 15, 1.5);
+  // Puerta monumental, marco de piedra, ventanas y detalles de fachada.
+  addMesh(castle, new THREE.BoxGeometry(3.5, 5.0, 0.24), darkWindow, { x: 0, y: 2.75, z: 9.62 });
+  addMesh(castle, new THREE.BoxGeometry(3.0, 4.45, 0.22), mats.wood, { x: 0, y: 2.35, z: 9.82 });
+  addMesh(castle, new THREE.BoxGeometry(3.9, 0.35, 0.42), gold, { x: 0, y: 5.35, z: 9.72 });
+  for (const side of [-1, 1]) {
+    addMesh(castle, new THREE.BoxGeometry(0.38, 5.3, 0.42), gold, { x: side * 1.92, y: 2.7, z: 9.72 });
+    addMesh(castle, new THREE.BoxGeometry(1.15, 1.9, 0.22), darkWindow, { x: side * 7.3, y: 6.1, z: 9.62 });
+    addMesh(castle, new THREE.BoxGeometry(1.3, 0.16, 0.28), gold, { x: side * 7.3, y: 7.12, z: 9.78 });
+    addMesh(castle, new THREE.BoxGeometry(0.13, 1.95, 0.28), gold, { x: side * 7.3, y: 6.1, z: 9.78 });
+    addMesh(castle, new THREE.BoxGeometry(0.95, 1.55, 0.22), warmWindow, { x: side * 4.0, y: 12.6, z: 3.82 });
+  }
+  for (const x of [-8, -4, 4, 8]) {
+    addMesh(castle, new THREE.BoxGeometry(1.05, 1.65, 0.2), darkWindow, { x, y: 5.8, z: 9.62 });
+    addMesh(castle, new THREE.BoxGeometry(1.18, 0.14, 0.25), gold, { x, y: 6.68, z: 9.78 });
+  }
+
+  // Almenas en el techo del cuerpo principal.
+  for (let x = -10.5; x <= 10.5; x += 1.5) {
+    addMesh(castle, new THREE.BoxGeometry(0.82, 0.9, 0.82), paleStone, { x, y: 11.15, z: 0 });
+  }
+  for (let z = -7.5; z <= 7.5; z += 1.5) {
+    for (const side of [-1, 1]) {
+      addMesh(castle, new THREE.BoxGeometry(0.82, 0.9, 0.82), paleStone, { x: side * 11.2, y: 11.15, z });
+    }
+  }
+
+  // Estandartes rojos y azules: silueta visible desde la plaza.
+  for (const side of [-1, 1]) {
+    const x = side * 10.3;
+    addMesh(castle, new THREE.CylinderGeometry(0.09, 0.09, 4.4, 6), gold, { x, y: 13.8, z: 10.0 });
+    addMesh(castle, new THREE.BoxGeometry(0.16, 2.5, 1.55), side < 0 ? bannerRed : royalBlue, { x: x + side * 0.82, y: 14.15, z: 10.0 });
+    addMesh(castle, new THREE.ConeGeometry(0.22, 0.5, 3), gold, { x, y: 16.15, z: 10.0 }, { z: Math.PI });
+  }
+
+  // Escalinata frontal.
+  for (let step = 0; step < 4; step += 1) {
+    addMesh(castle, new THREE.BoxGeometry(5.2, 0.28, 0.95), step % 2 ? paleStone : mats.stoneLight, {
+      x: 0, y: 0.22 + step * 0.2, z: 10.0 + step * 0.82
+    });
+  }
+
+  addCollider(0, -29, 29, 23, 0.45);
   interactables.push({
     name: "Castillo real",
     x: 0,
-    z: -17.5,
-    radius: 5,
+    z: -15.7,
+    radius: 5.5,
     description: "Tu hogar y centro del poder. Aquí estará la sala del trono, recibirás las peticiones de los habitantes y tomarás las decisiones que marcarán el futuro del reino.",
     hint: "Entrá al castillo para gobernar."
   });
 
-  const courtyard = addMesh(world, new THREE.BoxGeometry(23, 0.12, 13), mats.pathDark, { x: 0, y: -0.02, z: -13.1 });
+  const courtyard = addMesh(world, new THREE.BoxGeometry(31, 0.14, 16), mats.pathDark, { x: 0, y: -0.035, z: -10.8 });
   courtyard.castShadow = false;
 }
-
 function addWallsAndGate() {
   const wallMaterial = mats.stone;
   const wallHeight = 4.8;
@@ -396,11 +483,28 @@ function addVillager(x, z, color, name, message) {
   world.add(group);
 
   const robeMat = material(color);
-  addMesh(group, new THREE.CylinderGeometry(0.34, 0.48, 1.0, 6), robeMat, { x: 0, y: 0.95, z: 0 });
-  addMesh(group, new THREE.SphereGeometry(0.31, 8, 6), material("#e7bd92"), { x: 0, y: 1.67, z: 0 });
-  addMesh(group, new THREE.CylinderGeometry(0.34, 0.3, 0.16, 6), mats.wood, { x: 0, y: 1.98, z: 0 });
+  const skinMat = material("#edbd91");
+  const hairPalette = ["#3b2b24", "#6b4328", "#242b32", "#b77736"];
+  const hairMat = material(hairPalette[villagers.length % hairPalette.length]);
+  addMesh(group, new THREE.CylinderGeometry(0.34, 0.48, 1.0, 7), robeMat, { x: 0, y: 0.95, z: 0 });
+  addMesh(group, new THREE.BoxGeometry(0.66, 0.14, 0.5), mats.wood, { x: 0, y: 0.72, z: 0 });
+  addMesh(group, new THREE.SphereGeometry(0.31, 10, 8), skinMat, { x: 0, y: 1.67, z: 0 });
+  addMesh(group, new THREE.SphereGeometry(0.25, 8, 6), hairMat, { x: 0, y: 1.84, z: -0.08 });
+  addMesh(group, new THREE.SphereGeometry(0.045, 6, 5), mats.dark, { x: -0.11, y: 1.7, z: 0.27 });
+  addMesh(group, new THREE.SphereGeometry(0.045, 6, 5), mats.dark, { x: 0.11, y: 1.7, z: 0.27 });
+  const hatVariant = villagers.length % 3;
+  if (hatVariant === 0) {
+    addMesh(group, new THREE.CylinderGeometry(0.38, 0.38, 0.12, 8), mats.wood, { x: 0, y: 2.0, z: 0 });
+    addMesh(group, new THREE.ConeGeometry(0.34, 0.55, 6), mats.plasterGold, { x: 0, y: 2.28, z: 0 });
+  } else if (hatVariant === 1) {
+    addMesh(group, new THREE.CylinderGeometry(0.42, 0.42, 0.1, 8), hairMat, { x: 0, y: 2.0, z: 0 });
+  } else {
+    addMesh(group, new THREE.SphereGeometry(0.34, 8, 6), robeMat, { x: 0, y: 1.92, z: -0.03 });
+  }
   addMesh(group, new THREE.BoxGeometry(0.12, 0.65, 0.16), robeMat, { x: -0.42, y: 1.03, z: 0 });
   addMesh(group, new THREE.BoxGeometry(0.12, 0.65, 0.16), robeMat, { x: 0.42, y: 1.03, z: 0 });
+  addMesh(group, new THREE.SphereGeometry(0.14, 7, 6), skinMat, { x: -0.42, y: 0.72, z: 0.02 });
+  addMesh(group, new THREE.SphereGeometry(0.14, 7, 6), skinMat, { x: 0.42, y: 0.72, z: 0.02 });
 
   villagers.push({
     group,
@@ -553,12 +657,17 @@ function addEnvironment() {
   const homes = [
     [-54, 5], [54, 5], [-54, -48], [54, -48],
     [-54, 43], [54, 43], [-19, 58], [19, 58],
-    [-50, -32], [50, -32]
+    [-50, -32], [50, -32],
+    [-42, -2], [42, -2], [-42, 19], [42, 19],
+    [-43, -25], [43, -25], [-18, 31], [18, 31],
+    [-18, 44], [18, 44], [-60, 15], [60, 15]
   ];
   homes.forEach(([x, z], index) => {
     const palettes = [
-      ["#d8c39a", "#68774f"], ["#d4bd96", "#865345"],
-      ["#d9c9a8", "#5e7479"], ["#cbb18a", "#79503d"]
+      ["#efc36d", "#b83e2f"], ["#e99b77", "#326f9d"],
+      ["#84c7b6", "#4a4f96"], ["#d5a7dc", "#784b92"],
+      ["#f0dc91", "#3f8654"], ["#e59d44", "#3f6099"],
+      ["#a8c8ef", "#a13e42"], ["#efb1a1", "#4c7c54"]
     ];
     const [wall, roof] = palettes[index % palettes.length];
     addHouse("Casa del pueblo", x, z, wall, roof, 6.5 + (index % 3) * 0.25, 5.8, 3.8 + (index % 2) * 0.2);
@@ -572,6 +681,20 @@ function addEnvironment() {
   addVillager(34, -43, "#59665d", "Capitana del cuartel", "«Puedo entrenar guardias y organizar patrullas para proteger a los habitantes». ");
   addVillager(-34, 57, "#8a684d", "Cuidador de establos", "«Tenemos caballos listos para las caravanas y los viajes del reino». ");
   addVillager(34, 58, "#647b4e", "Granjera", "«Una buena cosecha mantiene contento al pueblo y lleno el almacén real». ");
+  addVillager(-10, 17, "#e08a56", "Inés, la costurera", "«Estoy cosiendo capas nuevas para quienes sirven a la corona». ");
+  addVillager(10, 17, "#3d91b5", "Mateo, el aprendiz", "«Algún día voy a convertirme en un gran artesano». ");
+  addVillager(-22, 30, "#b45a74", "Rosa, la florista", "«Las fiestas del reino merecen plazas llenas de color». ");
+  addVillager(22, 30, "#d3a33c", "Hugo, el comerciante", "«Los caminos seguros atraen viajeros y mejores negocios». ");
+  addVillager(-43, 8, "#497f5b", "Ema, la molinera", "«El molino necesita grano para mantener la harina en movimiento». ");
+  addVillager(43, 8, "#8d5ca8", "Baltasar, el escribano", "«Puedo ayudar a ordenar los registros y las cuentas del reino». ");
+  addVillager(-44, -26, "#d16d42", "Nico, el mensajero", "«Traigo noticias de los caminos y de las aldeas vecinas». ");
+  addVillager(44, -26, "#4f83c2", "Clara, la curandera", "«Las hierbas correctas pueden salvar a un viajero enfermo». ");
+  addVillager(-20, 42, "#ad6542", "Pedro, el leñador", "«Hay madera de sobra en el bosque, pero hacen falta buenos caminos». ");
+  addVillager(20, 42, "#79a84d", "Lina, la pastora", "«Mis ovejas necesitan pastos tranquilos y protección». ");
+  addVillager(-8, -49, "#a65d8b", "Vera, la exploradora", "«Más allá de las murallas hay ruinas que nadie se anima a visitar». ");
+  addVillager(8, -49, "#5274a8", "Damián, el guardia", "«La frontera está tranquila, pero nunca debemos bajar la guardia». ");
+  addVillager(-24, -46, "#bd8746", "Rufino, el carretero", "«Puedo llevar mercancías hasta los pueblos más alejados». ");
+  addVillager(24, -46, "#568e73", "Ada, la aprendiz de maga", "«Estoy estudiando viejos símbolos que encontré en un libro del templo». ");
 
   // Iluminación y vegetación de los barrios.
   for (const z of [-39, 7, 36, 57]) {
@@ -591,7 +714,16 @@ function addEnvironment() {
     [-60, -48], [-60, -5], [-60, 17], [-60, 39],
     [60, -48], [60, -5], [60, 17], [60, 39]
   ];
-  treeSpots.forEach((spot, index) => addTree(spot[0], spot[1], 0.82 + Math.random() * 0.38, index));
+  treeSpots.forEach((spot, index) => addTree(spot[0], spot[1], 0.86 + Math.random() * 0.48, index));
+  const newTreeSpots = [
+    [-64, -40], [64, -40], [-64, -15], [64, -15], [-64, 18], [64, 18],
+    [-55, -60], [55, -60], [-49, -62], [49, -62],
+    [-52, 63], [-40, 63], [-28, 63], [28, 63], [40, 63], [52, 63],
+    [-22, -62], [22, -62], [-31, -57], [31, -57],
+    [-24, -12], [24, -12], [-25, 28], [25, 28],
+    [-60, 29], [60, 29], [-60, -20], [60, -20]
+  ];
+  newTreeSpots.forEach((spot, index) => addTree(spot[0], spot[1], 0.9 + Math.random() * 0.5, index + 37));
 }
 
 function addLights() {

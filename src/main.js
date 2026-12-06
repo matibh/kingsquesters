@@ -1452,7 +1452,7 @@ function addEnvironment() {
   // Distrito norte: aventureros, defensa, templo y familias nobles.
   addHouse("Gremio de aventureros", -34, -52, "#c9b18a", "#6c493c", 10.2, 8.2, 5.2);
   addHouse("Cuarteles", 34, -52, "#b9b19b", "#59636a", 10.0, 8.2, 5.1);
-  addHouse("Templo", 0, -63, "#d8d0ba", "#687c78", 11.5, 9.0, 5.8);
+  addHouse("Templo", -68, -63, "#d8d0ba", "#687c78", 11.5, 9.0, 5.8);
   addHouse("Carpintería", -53, -16, "#c5a47b", "#78543c", 8.2, 6.8, 4.2);
   addHouse("Residencia noble", 53, -16, "#d8c7a6", "#73504a", 9.0, 7.2, 4.8);
 

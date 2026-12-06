@@ -678,7 +678,6 @@ function addTreeAltar() {
     createTreeInscriptionMaterial(),
     { x: 0, y: 2.25, z: -0.095 }
   );
-  inscription.rotation.y = Math.PI;
 
   // Crown-like stone leaves above the tablet.
   addMesh(altar, new THREE.ConeGeometry(0.48, 1.0, 5), mats.leafGold, { x: 0, y: 4.0, z: -0.42 });

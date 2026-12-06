@@ -788,7 +788,9 @@ function updateNearby() {
     promptElement.classList.add("hidden");
   }
 
-  if (player.position.z > 1 && player.position.z < 12 && Math.abs(player.position.x) < 10) {
+  if (activeInterior) {
+    locationName.textContent = activeInterior === "Castillo real" ? "Interior del castillo" : "Interior: " + activeInterior;
+  } else if (player.position.z > 1 && player.position.z < 12 && Math.abs(player.position.x) < 10) {
     locationName.textContent = "Plaza del reino";
   } else if (player.position.z < -42 && Math.abs(player.position.x) < 48) {
     locationName.textContent = "Distrito norte";

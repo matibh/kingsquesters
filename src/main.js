@@ -412,13 +412,21 @@ function addEnvironment() {
   addRoadStrip(-34, -39, -34, -47, 3.2);
   addRoadStrip(34, -39, 34, -47, 3.2);
   addRoadStrip(44, -39, 44, -57, 3.1);
-  addRoadStrip(14, -57, 44, -57, 3.1);
+  addRoadStrip(0, -57, 44, -57, 3.1);
   addRoadStrip(-44, -13, -51, -13, 3.0);
   addRoadStrip(44, -13, 51, -13, 3.0);
   addRoadStrip(-44, 30, -51, 30, 3.0);
   addRoadStrip(44, 30, 51, 30, 3.0);
   addRoadStrip(-34, 36, -34, 44, 3.2);
   addRoadStrip(34, 36, 34, 44, 3.2);
+  addRoadStrip(-54, -39, -54, -45, 2.8);
+  addRoadStrip(54, -39, 54, -45, 2.8);
+  addRoadStrip(-44, -32, -48, -32, 2.8);
+  addRoadStrip(44, -32, 48, -32, 2.8);
+  addRoadStrip(-44, 5, -50, 5, 2.8);
+  addRoadStrip(44, 5, 50, 5, 2.8);
+  addRoadStrip(-44, 43, -50, 43, 2.8);
+  addRoadStrip(44, 43, 50, 43, 2.8);
 
   addCastle();
   addWallsAndGate();
@@ -449,7 +457,7 @@ function addEnvironment() {
 
   // Más viviendas para dar escala a la ciudad.
   const homes = [
-    [-54, 5], [54, 5], [-54, 19], [54, 19],
+    [-54, 5], [54, 5], [-54, -48], [54, -48],
     [-54, 43], [54, 43], [-19, 58], [19, 58],
     [-50, -32], [50, -32]
   ];
@@ -685,16 +693,16 @@ function updateNearby() {
 
   if (player.position.z > 1 && player.position.z < 12 && Math.abs(player.position.x) < 10) {
     locationName.textContent = "Plaza del reino";
-  } else if (player.position.z < -15) {
-    locationName.textContent = "Distrito del castillo";
-  } else if (player.position.z > 30) {
-    locationName.textContent = "Puerta principal";
   } else if (player.position.z < -42 && Math.abs(player.position.x) < 48) {
     locationName.textContent = "Distrito norte";
+  } else if (player.position.z < -15 && Math.abs(player.position.x) < 14) {
+    locationName.textContent = "Distrito del castillo";
+  } else if (player.position.z > 62) {
+    locationName.textContent = "Puerta principal";
   } else if (player.position.z > 38) {
     locationName.textContent = "Distrito sur";
   } else if (Math.abs(player.position.x) > 40) {
-    locationName.textContent = "Barrio exterior";
+    locationName.textContent = "Barrios residenciales";
   } else {
     locationName.textContent = "Calles de Albor";
   }

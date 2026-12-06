@@ -48,6 +48,7 @@ let kingModel = null;
 let mixer = null;
 let idleAction = null;
 let walkAction = null;
+let sprintAction = null;
 let activeAction = null;
 let cameraYaw = 0;
 let cameraPitch = 0.16;
@@ -399,10 +400,12 @@ function createFallbackKing() {
   return group;
 }
 
-function setActiveAnimation(nextAction) {
-  if (!nextAction || activeAction === nextAction) return;
-  if (activeAction) activeAction.fadeOut(0.18);
-  nextAction.reset().fadeIn(0.18).play();
+function setActiveAnimation(nextAction, playbackRate = 1) {
+  if (!nextAction) return;
+  nextAction.timeScale = playbackRate;
+  if (activeAction === nextAction) return;
+  if (activeAction) activeAction.fadeOut(0.24);
+  nextAction.reset().fadeIn(0.24).play();
   activeAction = nextAction;
 }
 
@@ -428,17 +431,28 @@ function loadKing() {
             child.receiveShadow = true;
           }
         });
+        // El modelo viene con una espada acoplada al hueso Weapon. La ocultamos
+        // sin tocar el rig ni las animaciones del personaje.
+        const weapon = kingModel.getObjectByName("Weapon");
+        if (weapon) weapon.visible = false;
+
         player.add(kingModel);
 
         if (gltf.animations && gltf.animations.length) {
           mixer = new THREE.AnimationMixer(kingModel);
-          const names = gltf.animations.map((clip) => clip.name.toLowerCase());
-          const idleIndex = names.findIndex((name) => /idle|stand|breath|wait/.test(name));
-          const moveIndex = names.findIndex((name) => /walk|run|move|locomotion/.test(name));
-          const idleClip = gltf.animations[idleIndex >= 0 ? idleIndex : 0];
-          const moveClip = gltf.animations[moveIndex >= 0 ? moveIndex : Math.min(1, gltf.animations.length - 1)];
+          const normalizeName = (name) => name.toLowerCase().replace(/[\\s_-]/g, "");
+          const findClip = (predicate) => gltf.animations.find((clip) => predicate(normalizeName(clip.name)));
+          const idleClip = findClip((name) => /idle|stand|breath|wait/.test(name)) || gltf.animations[0];
+          const golemWalkClip = findClip((name) => name === "walkgolem");
+          const sprintClip = findClip((name) => name === "sprint");
+          const fallbackWalkClip = findClip((name) => name === "walk") || gltf.animations[Math.min(1, gltf.animations.length - 1)];
+
           idleAction = mixer.clipAction(idleClip);
-          walkAction = mixer.clipAction(moveClip);
+          walkAction = mixer.clipAction(golemWalkClip || fallbackWalkClip);
+          sprintAction = mixer.clipAction(sprintClip || golemWalkClip || fallbackWalkClip);
+          idleAction.timeScale = 0.8;
+          walkAction.timeScale = 0.68;
+          sprintAction.timeScale = 0.72;
           idleAction.play();
           activeAction = idleAction;
         }
@@ -488,15 +502,21 @@ function updatePlayer(delta) {
       .normalize();
 
     const running = keys.has("ShiftLeft") || keys.has("ShiftRight");
-    const speed = running ? 8.3 : 4.4;
+    const speed = running ? 4.0 : 2.45;
     const nextX = player.position.x + direction.x * speed * delta;
     const nextZ = player.position.z + direction.z * speed * delta;
 
     if (!isBlocked(nextX, player.position.z)) player.position.x = nextX;
     if (!isBlocked(player.position.x, nextZ)) player.position.z = nextZ;
 
-    player.rotation.y = Math.atan2(direction.x, direction.z) + Math.PI;
-    if (walkAction) setActiveAnimation(walkAction);
+    // El GLB mira en sentido opuesto al que espera el controlador: quitamos
+    // el giro de 180 grados para que el rey mire hacia donde se desplaza.
+    player.rotation.y = Math.atan2(direction.x, direction.z);
+    if (running) {
+      setActiveAnimation(sprintAction || walkAction, 0.72);
+    } else {
+      setActiveAnimation(walkAction, 0.68);
+    }
   } else if (idleAction) {
     setActiveAnimation(idleAction);
   }

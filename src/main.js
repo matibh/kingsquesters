@@ -258,10 +258,9 @@ function addEasternRiverAndBridge() {
 function addOuterWildlands() {
   let seed = 69217;
   const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-  let placed = 0;
+  const forestSpots = [];
   let attempts = 0;
-
-  while (placed < 104 && attempts < 900) {
+  while (forestSpots.length < 124 && attempts < 1000) {
     attempts += 1;
     const angle = random() * Math.PI * 2;
     const radius = 132 + random() * 155;
@@ -271,10 +270,41 @@ function addOuterWildlands() {
     const nearRiver = Math.abs(x - riverX) < 16;
     const nearMonument = Math.hypot(x, z + 112) < 72 || Math.hypot(x, z - 220) < 90;
     if (nearRiver || nearMonument || Math.hypot(x, z) < 118) continue;
-    const tree = addTree(x, z, 1.0 + random() * 0.9, placed + 71);
-    tree.position.y = terrainHeight(x, z);
-    placed += 1;
+    forestSpots.push({ x, z, scale: 1.0 + random() * 0.9, variant: Math.floor(random() * 4) });
   }
+
+  // Instanced forest: two draw calls for the entire distant woodland.
+  const forestTrunks = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.23, 0.4, 2.8, 6),
+    mats.trunk,
+    forestSpots.length
+  );
+  const forestCanopies = new THREE.InstancedMesh(
+    new THREE.IcosahedronGeometry(1.5, 1),
+    new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.96, flatShading: true }),
+    forestSpots.length
+  );
+  const treeColors = ["#287d3d", "#83d14b", "#1d6338", "#c5a83f"];
+  const treeDummy = new THREE.Object3D();
+  forestSpots.forEach((spot, i) => {
+    const groundY = terrainHeight(spot.x, spot.z);
+    treeDummy.position.set(spot.x, groundY + 1.4 * spot.scale, spot.z);
+    treeDummy.scale.setScalar(spot.scale);
+    treeDummy.rotation.set(0, spot.variant * 0.57, 0);
+    treeDummy.updateMatrix();
+    forestTrunks.setMatrixAt(i, treeDummy.matrix);
+
+    treeDummy.position.set(spot.x, groundY + 3.25 * spot.scale, spot.z);
+    treeDummy.scale.set(1.45 * spot.scale, 1.65 * spot.scale, 1.45 * spot.scale);
+    treeDummy.rotation.set(spot.variant * 0.2, spot.variant * 0.63, spot.variant * 0.1);
+    treeDummy.updateMatrix();
+    forestCanopies.setMatrixAt(i, treeDummy.matrix);
+    forestCanopies.setColorAt(i, new THREE.Color(treeColors[spot.variant]));
+  });
+  forestTrunks.instanceMatrix.needsUpdate = true;
+  forestCanopies.instanceMatrix.needsUpdate = true;
+  if (forestCanopies.instanceColor) forestCanopies.instanceColor.needsUpdate = true;
+  world.add(forestTrunks, forestCanopies);
 
   const rocks = new THREE.InstancedMesh(
     new THREE.DodecahedronGeometry(1, 0),
@@ -620,7 +650,7 @@ function addWallsAndGate() {
   const wallMaterial = mats.stone;
   const wallHeight = 4.8;
   const wallY = wallHeight / 2;
-  const edge = 280;
+  const edge = 300;
   const span = edge * 2;
 
   function wall(x, z, width, depth) {
@@ -660,11 +690,11 @@ function addWallsAndGate() {
   gateTop.castShadow = true;
 
   colliders.push(
-    { minX: -281, maxX: -279, minZ: -281, maxZ: 281 },
-    { minX: 279, maxX: 281, minZ: -281, maxZ: 281 },
-    { minX: -281, maxX: 281, minZ: -281, maxZ: -279 },
-    { minX: -281, maxX: -10.8, minZ: 279, maxZ: 281 },
-    { minX: 10.8, maxX: 281, minZ: 279, maxZ: 281 }
+    { minX: -301, maxX: -299, minZ: -301, maxZ: 301 },
+    { minX: 299, maxX: 301, minZ: -301, maxZ: 301 },
+    { minX: -301, maxX: 301, minZ: -301, maxZ: -299 },
+    { minX: -301, maxX: -10.8, minZ: 299, maxZ: 301 },
+    { minX: 10.8, maxX: 301, minZ: 299, maxZ: 301 }
   );
 }
 
@@ -1618,7 +1648,7 @@ function isBlocked(x, z) {
     const origin = activeInterior.origin;
     return x - origin.x < -8.1 || x - origin.x > 8.1 || z < -7.1 || z > 7.1;
   }
-  if (x < -300 || x > 300 || z < -300 || z > 300) return true;
+  if (x < -315 || x > 315 || z < -315 || z > 315) return true;
   if (isInsideCircularCollider(x, z, 0.55)) return true;
   return colliders.some((box) => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ);
 }
@@ -1731,7 +1761,7 @@ function updateNearby() {
   nearestInteractable = best;
   if (best && !dialogOpen) {
     promptElement.classList.remove("hidden");
-    promptLabel.textContent = best.name;
+    promptLabel.textContent = best.action === "enter" ? "Entrar: " + best.name : best.action === "exit" ? "Salir al reino" : best.name;
   } else {
     promptElement.classList.add("hidden");
   }

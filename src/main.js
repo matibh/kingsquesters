@@ -19,9 +19,9 @@ const toastElement = document.querySelector("#toast");
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#9fd8f6");
-scene.fog = new THREE.Fog("#9fd8f6", 90, 205);
+scene.fog = new THREE.Fog("#9fd8f6", 240, 620);
 
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 500);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 900);
 const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -37,6 +37,8 @@ const circularColliders = [];
 const interactables = [];
 const villagers = [];
 const keys = new Set();
+let buildingSerial = 0;
+let firstPerson = false;
 
 const world = new THREE.Group();
 scene.add(world);
@@ -140,12 +142,175 @@ function isInsideCircularCollider(x, z, extraRadius = 0) {
   ));
 }
 
+
+function smoothTerrainStep(edge0, edge1, value) {
+  const t = THREE.MathUtils.clamp((value - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function terrainHeight(x, z) {
+  const townDistance = Math.hypot(x, z);
+  const castleDistance = Math.hypot(x, z + 112);
+  const cathedralDistance = Math.hypot(x, z - 220);
+  const flatWeight = Math.max(
+    1 - smoothTerrainStep(100, 150, townDistance),
+    1 - smoothTerrainStep(78, 125, castleDistance),
+    1 - smoothTerrainStep(105, 155, cathedralDistance)
+  );
+  const rolling =
+    Math.sin(x * 0.018 + z * 0.011) * 8.5 +
+    Math.cos(z * 0.024 - x * 0.013) * 6.5 +
+    Math.sin(x * 0.052) * Math.cos(z * 0.047) * 2.2;
+  const distantRidge = Math.pow(Math.max(0, Math.sin(x * 0.014 + z * 0.008)), 3) * 13;
+  const riverX = 192 + Math.sin(z * 0.014) * 18 + Math.sin(z * 0.037) * 5;
+  const riverCut = Math.exp(-Math.pow((x - riverX) / 10, 2)) * 4.2;
+  return (rolling + distantRidge) * (1 - flatWeight) - riverCut * (1 - flatWeight);
+}
+
 function addGround() {
-  addMesh(world, new THREE.PlaneGeometry(164, 164), mats.grass, { x: 0, y: -0.09, z: 0 }, { x: -Math.PI / 2 });
-  const patchGeometry = new THREE.CircleGeometry(25, 40);
-  const patch = addMesh(world, patchGeometry, mats.grassLight, { x: 0, y: -0.075, z: 5 }, { x: -Math.PI / 2 });
+  const size = 640;
+  const segments = 160;
+  const half = size / 2;
+  const positions = [];
+  const colors = [];
+  const indices = [];
+  const color = new THREE.Color();
+
+  for (let iz = 0; iz <= segments; iz += 1) {
+    const z = -half + (iz / segments) * size;
+    for (let ix = 0; ix <= segments; ix += 1) {
+      const x = -half + (ix / segments) * size;
+      const height = terrainHeight(x, z);
+      positions.push(x, height - 0.12, z);
+
+      const variation = Math.sin(x * 0.031 + z * 0.017) * 0.045 +
+        Math.cos(z * 0.026 - x * 0.019) * 0.035;
+      if (height > 8.5) color.setRGB(0.39 + variation, 0.43 + variation, 0.39 + variation);
+      else if (height > 4.8) color.setRGB(0.43 + variation, 0.49 + variation, 0.34 + variation);
+      else color.setRGB(0.30 + variation, 0.55 + variation, 0.24 + variation);
+
+      const dryland = smoothTerrainStep(0.2, 0.95, Math.sin(z * 0.008 + x * 0.003)) * (z > 95 ? 0.16 : 0);
+      color.lerp(new THREE.Color("#b69b59"), dryland);
+      colors.push(color.r, color.g, color.b);
+    }
+  }
+
+  for (let iz = 0; iz < segments; iz += 1) {
+    for (let ix = 0; ix < segments; ix += 1) {
+      const a = iz * (segments + 1) + ix;
+      const b = a + 1;
+      const c = a + segments + 1;
+      const d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const terrainMesh = new THREE.Mesh(
+    geometry,
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 })
+  );
+  terrainMesh.frustumCulled = true;
+  world.add(terrainMesh);
+
+  const patch = addMesh(world, new THREE.CircleGeometry(25, 40), mats.grassLight, { x: 0, y: -0.045, z: 5 }, { x: -Math.PI / 2 });
   patch.scale.set(1.2, 0.82, 1);
 }
+
+function addEasternRiverAndBridge() {
+  const positions = [];
+  const indices = [];
+  const steps = 120;
+  const halfWidth = 7.2;
+
+  for (let i = 0; i <= steps; i += 1) {
+    const z = -300 + (i / steps) * 600;
+    const centerX = 192 + Math.sin(z * 0.014) * 18 + Math.sin(z * 0.037) * 5;
+    const waterY = terrainHeight(centerX, z) + 1.05;
+    positions.push(centerX - halfWidth, waterY, z, centerX + halfWidth, waterY, z);
+    if (i < steps) {
+      const a = i * 2;
+      indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    }
+  }
+
+  const riverGeometry = new THREE.BufferGeometry();
+  riverGeometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  riverGeometry.setIndex(indices);
+  riverGeometry.computeVertexNormals();
+  world.add(new THREE.Mesh(riverGeometry, new THREE.MeshStandardMaterial({
+    color: "#239ed0", roughness: 0.22, metalness: 0.1,
+    transparent: true, opacity: 0.92, side: THREE.DoubleSide
+  })));
+
+  const bridgeX = 192;
+  const bridgeY = terrainHeight(bridgeX, 0) + 1.2;
+  addMesh(world, new THREE.BoxGeometry(28, 1.15, 13), mats.stoneLight, { x: bridgeX, y: bridgeY, z: 0 });
+  for (const side of [-1, 1]) {
+    addMesh(world, new THREE.BoxGeometry(28, 1.4, 0.5), mats.stone, { x: bridgeX, y: bridgeY + 1, z: side * 6.1 });
+  }
+}
+
+function addOuterWildlands() {
+  let seed = 69217;
+  const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  let placed = 0;
+  let attempts = 0;
+
+  while (placed < 104 && attempts < 900) {
+    attempts += 1;
+    const angle = random() * Math.PI * 2;
+    const radius = 132 + random() * 155;
+    const x = Math.cos(angle) * radius;
+    const z = Math.sin(angle) * radius;
+    const riverX = 192 + Math.sin(z * 0.014) * 18;
+    const nearRiver = Math.abs(x - riverX) < 16;
+    const nearMonument = Math.hypot(x, z + 112) < 72 || Math.hypot(x, z - 220) < 90;
+    if (nearRiver || nearMonument || Math.hypot(x, z) < 118) continue;
+    const tree = addTree(x, z, 1.0 + random() * 0.9, placed + 71);
+    tree.position.y = terrainHeight(x, z);
+    placed += 1;
+  }
+
+  const rocks = new THREE.InstancedMesh(
+    new THREE.DodecahedronGeometry(1, 0),
+    material("#737d79", 0.98),
+    70
+  );
+  const dummy = new THREE.Object3D();
+  let index = 0;
+  while (index < 70) {
+    const x = (random() - 0.5) * 550;
+    const z = (random() - 0.5) * 550;
+    const height = terrainHeight(x, z);
+    if (height < 5.5 || Math.hypot(x, z) < 145) continue;
+    dummy.position.set(x, height + 0.5, z);
+    const scale = 1.2 + random() * 3.0;
+    dummy.scale.set(scale * 1.4, scale, scale);
+    dummy.rotation.set(random(), random() * Math.PI, random());
+    dummy.updateMatrix();
+    rocks.setMatrixAt(index++, dummy.matrix);
+  }
+  rocks.instanceMatrix.needsUpdate = true;
+  world.add(rocks);
+
+  const outposts = [
+    ["Posada del Camino", -145, -155, "#cba77b", "#75483d"],
+    ["Cabaña del Cazador", 128, -165, "#b79a72", "#526346"],
+    ["Aldea del Río", 125, 125, "#d8bd8b", "#527a9d"],
+    ["Atalaya del Este", 248, 85, "#a9b2a8", "#46596a"],
+    ["Aldea del Ocaso", -170, 170, "#d5ad7b", "#9a4d37"],
+    ["Ermita del Bosque", -235, -35, "#c9c4a5", "#566e50"]
+  ];
+  for (const [name, x, z, wallColor, roofColor] of outposts) {
+    addHouse(name, x, z, wallColor, roofColor, 10, 8, 5.2);
+  }
+}
+
 
 function makePathTile(x, z, width, depth, colorIndex = 0) {
   const tile = addMesh(
@@ -252,7 +417,7 @@ function getHouseMaterial(color, type) {
 }
 function addHouse(name, x, z, color, roofColor, width = 7, depth = 6, height = 4.1) {
   const group = new THREE.Group();
-  group.position.set(x, 0, z);
+  group.position.set(x, terrainHeight(x, z), z);
   world.add(group);
 
   const wallMaterial = getHouseMaterial(color, "wall");
@@ -305,14 +470,20 @@ function addHouse(name, x, z, color, roofColor, width = 7, depth = 6, height = 4
     addMesh(group, new THREE.BoxGeometry(1.1, 1.0, 0.12), mats.wood, { x: width * 0.3, y: 0.95, z: frontZ + 0.2 });
   }
 
+  const buildingId = "house-" + (++buildingSerial);
+  const entryPosition = { x, z: z + depth / 2 + 3.1, rotation: Math.PI };
   addCollider(x, z, width + 1.1, depth + 1.1, 0.8);
   interactables.push({
+    id: buildingId,
+    interiorKey: buildingId,
+    action: "enter",
     name,
-    x,
-    z: z + depth / 2 + 3.1,
+    x: entryPosition.x,
+    z: entryPosition.z,
+    entryPosition,
     radius: 4.3,
     description: getBuildingDescription(name),
-    hint: "Acercate a la entrada y presioná E."
+    hint: "Presioná E para entrar. Al salir volverás a esta puerta."
   });
   return group;
 }
@@ -339,7 +510,7 @@ function getBuildingDescription(name) {
 
 function addCastle() {
   const castle = new THREE.Group();
-  castle.position.set(0, 0, -29);
+  castle.position.set(0, terrainHeight(0, -112), -112);
   world.add(castle);
 
   const gold = material("#f2c34e", 0.55);
@@ -427,54 +598,73 @@ function addCastle() {
     });
   }
 
-  addCollider(0, -29, 29, 23, 0.45);
+  castle.scale.setScalar(2.8);
+  addCollider(0, -112, 86, 76, 1.0);
   interactables.push({
+    id: "castle",
+    interiorKey: "castle",
+    action: "enter",
     name: "Castillo real",
     x: 0,
-    z: -15.7,
-    radius: 5.5,
-    description: "Tu hogar y centro del poder. Aquí estará la sala del trono, recibirás las peticiones de los habitantes y tomarás las decisiones que marcarán el futuro del reino.",
-    hint: "Entrá al castillo para gobernar."
+    z: -67.5,
+    entryPosition: { x: 0, z: -67.5, rotation: Math.PI },
+    radius: 10.5,
+    description: "La fortaleza monumental de Albor. Sus torres dominan la ciudad y su gran salón alberga el trono, el consejo y las audiencias del reino.",
+    hint: "Presioná E para entrar al castillo. Al salir volverás a su puerta."
   });
 
-  const courtyard = addMesh(world, new THREE.BoxGeometry(31, 0.14, 16), mats.pathDark, { x: 0, y: -0.035, z: -10.8 });
+  const courtyard = addMesh(world, new THREE.BoxGeometry(62, 0.14, 20), mats.pathDark, { x: 0, y: -0.035, z: -61 });
   courtyard.castShadow = false;
 }
 function addWallsAndGate() {
   const wallMaterial = mats.stone;
   const wallHeight = 4.8;
   const wallY = wallHeight / 2;
-  const edge = 68;
+  const edge = 280;
   const span = edge * 2;
 
   function wall(x, z, width, depth) {
     addMesh(world, new THREE.BoxGeometry(width, wallHeight, depth), wallMaterial, { x, y: wallY, z });
-    const count = Math.floor(width / 2.2);
+    const horizontal = width >= depth;
+    const count = Math.floor(Math.max(width, depth) / 5.5);
+    const geometry = horizontal
+      ? new THREE.BoxGeometry(1.15, 0.8, 2.0)
+      : new THREE.BoxGeometry(2.0, 0.8, 1.15);
+    const crenels = new THREE.InstancedMesh(geometry, mats.stoneLight, count + 1);
+    const dummy = new THREE.Object3D();
     for (let i = 0; i <= count; i += 1) {
-      const px = x - width / 2 + (width * i) / Math.max(count, 1);
-      addMesh(world, new THREE.BoxGeometry(0.9, 0.8, depth + 0.15), mats.stoneLight, { x: px, y: wallHeight + 0.25, z });
+      const t = count === 0 ? 0 : i / count;
+      dummy.position.set(
+        horizontal ? x - width / 2 + width * t : x,
+        wallHeight + 0.25,
+        horizontal ? z : z - depth / 2 + depth * t
+      );
+      dummy.updateMatrix();
+      crenels.setMatrixAt(i, dummy.matrix);
     }
+    crenels.instanceMatrix.needsUpdate = true;
+    world.add(crenels);
   }
 
   wall(0, -edge, span, 1.8);
   wall(-edge, 0, 1.8, span);
   wall(edge, 0, 1.8, span);
-  wall(-35, edge, 66, 1.8);
-  wall(35, edge, 66, 1.8);
+  wall(-35, edge, edge - 35, 1.8);
+  wall(35, edge, edge - 35, 1.8);
 
-  for (const x of [-3.8, 3.8]) {
-    addMesh(world, new THREE.BoxGeometry(2.8, 8.2, 2.8), mats.stone, { x, y: 4.1, z: edge });
-    addMesh(world, new THREE.ConeGeometry(2.0, 2.6, 4), mats.roof, { x, y: 9.5, z: edge }, { y: Math.PI / 4 });
+  for (const x of [-8, 8]) {
+    addMesh(world, new THREE.BoxGeometry(5.5, 16, 5.5), mats.stone, { x, y: 8, z: edge });
+    addMesh(world, new THREE.ConeGeometry(4.0, 5.5, 4), mats.roof, { x, y: 18.5, z: edge }, { y: Math.PI / 4 });
   }
-  const gateTop = addMesh(world, new THREE.BoxGeometry(5.5, 2.0, 2.7), mats.stone, { x: 0, y: 7.4, z: edge });
+  const gateTop = addMesh(world, new THREE.BoxGeometry(18, 3.0, 5.5), mats.stone, { x: 0, y: 15, z: edge });
   gateTop.castShadow = true;
 
   colliders.push(
-    { minX: -69, maxX: -67, minZ: -68, maxZ: 68 },
-    { minX: 67, maxX: 69, minZ: -68, maxZ: 68 },
-    { minX: -68, maxX: 68, minZ: -69, maxZ: -67 },
-    { minX: -68, maxX: -4.4, minZ: 67, maxZ: 69 },
-    { minX: 4.4, maxX: 68, minZ: 67, maxZ: 69 }
+    { minX: -281, maxX: -279, minZ: -281, maxZ: 281 },
+    { minX: 279, maxX: 281, minZ: -281, maxZ: 281 },
+    { minX: -281, maxX: 281, minZ: -281, maxZ: -279 },
+    { minX: -281, maxX: -10.8, minZ: 279, maxZ: 281 },
+    { minX: 10.8, maxX: 281, minZ: 279, maxZ: 281 }
   );
 }
 
@@ -695,6 +885,122 @@ function addTreeAltar() {
     description: "La inscripción está dedicada al Árbol de los Primeros Días: «Antes de los reyes y de los caminos, sus raíces ya abrazaban esta tierra. De sus ramas nació el refugio; de su sombra, la paz de Albor. Mientras una sola hoja resista al invierno, el reino nunca estará solo. Quien protege la raíz, protege el reino».\n\nLos antiguos reyes juraban proteger este árbol antes de sentarse en el trono.",
     hint: "Presioná E para leer la inscripción del altar."
   });
+}
+
+
+function addGrandCathedral() {
+  const cathedral = new THREE.Group();
+  cathedral.position.set(0, terrainHeight(0, 220), 220);
+  world.add(cathedral);
+
+  const paleStone = material("#d7ded8", 0.92);
+  const shadowStone = material("#87969a", 0.96);
+  const ivory = material("#f0e5c9", 0.86);
+  const deepRoof = material("#245b70", 0.78);
+  const gold = material("#d6b45e", 0.62);
+  const glass = new THREE.MeshStandardMaterial({
+    color: "#55bde8", emissive: "#176a9a", emissiveIntensity: 0.6,
+    metalness: 0.14, roughness: 0.25
+  });
+  const roseGlass = new THREE.MeshStandardMaterial({
+    color: "#ce78a5", emissive: "#8a285c", emissiveIntensity: 0.48,
+    metalness: 0.08, roughness: 0.28
+  });
+
+  addMesh(cathedral, new THREE.BoxGeometry(126, 2, 132), shadowStone, { x: 0, y: 1, z: 0 });
+  addMesh(cathedral, new THREE.BoxGeometry(116, 1.1, 124), paleStone, { x: 0, y: 2.55, z: 0 });
+  addMesh(cathedral, new THREE.BoxGeometry(54, 36, 108), ivory, { x: 0, y: 21, z: 0 });
+  addMesh(cathedral, new THREE.BoxGeometry(22, 27, 94), paleStone, { x: -37, y: 16.5, z: 0 });
+  addMesh(cathedral, new THREE.BoxGeometry(22, 27, 94), paleStone, { x: 37, y: 16.5, z: 0 });
+  addMesh(cathedral, new THREE.BoxGeometry(100, 30, 28), paleStone, { x: 0, y: 18, z: 4 });
+
+  for (const side of [-1, 1]) {
+    const roof = addMesh(cathedral, new THREE.BoxGeometry(36, 2.8, 114), deepRoof, {
+      x: side * 15.7, y: 42.5, z: 0
+    });
+    roof.rotation.z = side * -0.52;
+    addMesh(cathedral, new THREE.BoxGeometry(15, 2.2, 100), deepRoof, {
+      x: side * 38, y: 31.5, z: 0
+    });
+  }
+
+  for (const side of [-1, 1]) {
+    for (let z = -42; z <= 42; z += 14) {
+      addMesh(cathedral, new THREE.BoxGeometry(4.5, 31, 5.5), shadowStone, { x: side * 29, y: 16.5, z });
+      addMesh(cathedral, new THREE.ConeGeometry(3.0, 8, 4), paleStone, { x: side * 29, y: 34.5, z }, { y: Math.PI / 4 });
+      addMesh(cathedral, new THREE.BoxGeometry(1.9, 12.5, 0.28), glass, { x: side * 27.55, y: 21, z: z + 5.1 });
+      addMesh(cathedral, new THREE.ConeGeometry(1.0, 2.6, 4), glass, { x: side * 27.55, y: 28.4, z: z + 5.1 });
+    }
+  }
+
+  addMesh(cathedral, new THREE.BoxGeometry(18, 22, 1.2), shadowStone, { x: 0, y: 13, z: -54.5 });
+  addMesh(cathedral, new THREE.BoxGeometry(12, 18, 0.75), mats.wood, { x: 0, y: 11, z: -53.7 });
+  for (const side of [-1, 1]) {
+    addMesh(cathedral, new THREE.CylinderGeometry(1.15, 1.35, 22, 10), ivory, { x: side * 8, y: 13, z: -55 });
+    addMesh(cathedral, new THREE.SphereGeometry(0.8, 10, 8), gold, { x: side * 8, y: 24.5, z: -55 });
+  }
+
+  addMesh(cathedral, new THREE.CircleGeometry(8.4, 40), roseGlass, { x: 0, y: 39, z: -54.3 });
+  addMesh(cathedral, new THREE.TorusGeometry(9.1, 0.65, 8, 40), gold, { x: 0, y: 39, z: -53.9 });
+  for (const x of [-21, -14, 14, 21]) {
+    addMesh(cathedral, new THREE.BoxGeometry(3.1, 12.5, 0.35), glass, { x, y: 17, z: -54.2 });
+    addMesh(cathedral, new THREE.ConeGeometry(1.55, 4.5, 4), glass, { x, y: 25.3, z: -54.2 });
+  }
+
+  for (const side of [-1, 1]) {
+    const x = side * 42;
+    addMesh(cathedral, new THREE.BoxGeometry(17, 48, 18), shadowStone, { x, y: 25, z: -43 });
+    addMesh(cathedral, new THREE.BoxGeometry(19, 2, 20), ivory, { x, y: 49.5, z: -43 });
+    for (let i = 0; i < 8; i += 1) {
+      const angle = (Math.PI * 2 * i) / 8;
+      addMesh(cathedral, new THREE.BoxGeometry(1.8, 3.2, 1.8), ivory, {
+        x: x + Math.cos(angle) * 8.5, y: 52, z: -43 + Math.sin(angle) * 8.5
+      });
+    }
+    addMesh(cathedral, new THREE.ConeGeometry(12, 29, 8), deepRoof, { x, y: 67, z: -43 });
+    addMesh(cathedral, new THREE.SphereGeometry(1.0, 10, 8), gold, { x, y: 82, z: -43 });
+    addMesh(cathedral, new THREE.CylinderGeometry(0.12, 0.12, 7, 6), gold, { x, y: 87, z: -43 });
+    addMesh(cathedral, new THREE.BoxGeometry(4.2, 0.18, 0.18), gold, { x, y: 87, z: -43 });
+  }
+
+  addMesh(cathedral, new THREE.BoxGeometry(25, 30, 25), paleStone, { x: 0, y: 48, z: 10 });
+  addMesh(cathedral, new THREE.ConeGeometry(18, 38, 8), deepRoof, { x: 0, y: 82, z: 10 });
+  addMesh(cathedral, new THREE.SphereGeometry(1.3, 10, 8), gold, { x: 0, y: 102, z: 10 });
+  addMesh(cathedral, new THREE.CylinderGeometry(0.16, 0.16, 12, 6), gold, { x: 0, y: 108, z: 10 });
+  addMesh(cathedral, new THREE.BoxGeometry(5.5, 0.22, 0.22), gold, { x: 0, y: 108, z: 10 });
+  addMesh(cathedral, new THREE.BoxGeometry(0.22, 0.22, 5.5), gold, { x: 0, y: 108, z: 10 });
+
+  for (let step = 0; step < 7; step += 1) {
+    addMesh(cathedral, new THREE.BoxGeometry(48 + step * 5, 0.75, 2.2), ivory, {
+      x: 0, y: 1.9 - step * 0.1, z: -59 - step * 2.25
+    });
+  }
+  addMesh(cathedral, new THREE.BoxGeometry(88, 0.24, 34), mats.pathDark, { x: 0, y: 0.15, z: -76 });
+
+  addCollider(0, 220, 104, 116, 2.5);
+  interactables.push({
+    id: "grand-cathedral",
+    interiorKey: "grand-cathedral",
+    action: "enter",
+    name: "Gran Catedral de Albor",
+    x: 0,
+    z: 151,
+    entryPosition: { x: 0, z: 151, rotation: 0 },
+    radius: 14,
+    description: "La Gran Catedral domina el horizonte del reino. Sus torres gemelas, vitrales y nave monumental son el corazón espiritual de Albor.",
+    hint: "Presioná E para entrar. Al salir volverás a la escalinata de la catedral."
+  });
+}
+
+function addCeremonialBoulevard() {
+  for (const side of [-1, 1]) {
+    addRoadStrip(side * 20, -72, side * 20, 142, 10);
+  }
+  addRoadStrip(-20, -72, 20, -72, 18);
+  addRoadStrip(-20, 142, 20, 142, 18);
+  addRoadStrip(-20, 142, 0, 154, 12);
+  addRoadStrip(20, 142, 0, 154, 12);
+  addRoadStrip(0, 154, 0, 178, 26);
 }
 
 function addGiantTree() {
@@ -959,10 +1265,11 @@ function addVillager(x, z, color, name, message) {
   addMesh(fallbackVisual, new THREE.SphereGeometry(0.14, 7, 6), skinMat, { x: -0.42, y: 0.72, z: 0.02 });
   addMesh(fallbackVisual, new THREE.SphereGeometry(0.14, 7, 6), skinMat, { x: 0.42, y: 0.72, z: 0.02 });
 
+  group.position.y = terrainHeight(x, z);
   villagers.push({
     group,
     fallbackVisual,
-    home: new THREE.Vector3(x, 0, z),
+    home: new THREE.Vector3(x, terrainHeight(x, z), z),
     phase: Math.random() * Math.PI * 2,
     radius: 1.1 + Math.random() * 1.4,
     animationMixer: null,
@@ -981,8 +1288,8 @@ function addVillager(x, z, color, name, message) {
 
 
 const interiorRooms = new Map();
-function createInteriorRoom(name, index) {
-  const origin = new THREE.Vector3(220 + index * 32, 0, 0);
+function createInteriorRoom(name, index, roomKey) {
+  const origin = new THREE.Vector3(2000 + index * 30, 0, 0);
   const room = new THREE.Group();
   room.position.copy(origin);
   world.add(room);
@@ -1018,36 +1325,49 @@ function createInteriorRoom(name, index) {
     addMesh(room, new THREE.BoxGeometry(2.2, 1, 1.2), mats.plasterGold, { x: 0, y: 1.55, z: -2 });
   }
   room.visible = false;
-  interiorRooms.set(name, { room, origin });
+  interiorRooms.set(roomKey, { room, origin, name });
 }
-function prepareInteriors() {
-  ["Castillo real", "Taberna", "Gremio de aventureros", "Herrería"].forEach(createInteriorRoom);
-}
-function enterInterior(name) {
-  const interior = interiorRooms.get(name);
-  if (!interior || activeInterior) return;
-  activeInterior = name;
+function enterInterior(building) {
+  if (!building || activeInterior) return;
+  const roomKey = building.interiorKey || building.id;
+  let interior = interiorRooms.get(roomKey);
+  if (!interior) interior = createInteriorRoom(building.name, interiorRooms.size, roomKey);
+  if (!interior) return;
+
+  const entryPosition = building.entryPosition || { x: building.x, z: building.z, rotation: Math.PI };
+  activeInterior = { ...interior, roomKey, exitPosition: { ...entryPosition } };
   interior.room.visible = true;
   player.position.set(interior.origin.x, 0, 4.5);
   player.rotation.y = Math.PI;
-  exitInteractable = { name: "Salir al reino", x: interior.origin.x, z: 6.2, radius: 3.5, description: "La puerta te devuelve a las calles de Albor.", hint: "Presioná E para salir." };
+  exitInteractable = {
+    id: "exit-" + roomKey,
+    action: "exit",
+    name: "Salir al reino",
+    x: interior.origin.x,
+    z: 6.2,
+    radius: 3.5,
+    description: "La puerta te devuelve al exterior.",
+    hint: "Presioná E para salir por la misma puerta por la que entraste."
+  };
   interactables.push(exitInteractable);
-  locationName.textContent = name === "Castillo real" ? "Interior del castillo" : "Interior: " + name;
+  locationName.textContent = "Interior: " + building.name;
 }
 function leaveInterior() {
   if (!activeInterior) return;
-  interiorRooms.get(activeInterior).room.visible = false;
+  activeInterior.room.visible = false;
   const index = interactables.indexOf(exitInteractable);
   if (index >= 0) interactables.splice(index, 1);
+  const exitPosition = activeInterior.exitPosition;
+  player.position.set(exitPosition.x, terrainHeight(exitPosition.x, exitPosition.z), exitPosition.z);
+  player.rotation.y = exitPosition.rotation ?? Math.PI;
   exitInteractable = null;
   activeInterior = null;
-  player.position.set(0, 0, 23);
-  locationName.textContent = "Plaza del reino";
+  locationName.textContent = "Exterior del reino";
 }
 
 function addEnvironment() {
   addGround();
-  prepareInteriors();
+  addEasternRiverAndBridge();
 
   // Avenidas principales y calles de los nuevos barrios.
   addRoadStrip(0, 60, 0, -16, 5.4);
@@ -1085,6 +1405,8 @@ function addEnvironment() {
   addCastle();
   addWallsAndGate();
   addGiantTree();
+  addGrandCathedral();
+  addCeremonialBoulevard();
 
   // Distrito central: comercio, oficios y viviendas originales.
   addHouse("Taberna", -17, 7, "#c9ad83", "#78483b", 7.5, 6.5, 4.2);
@@ -1151,6 +1473,13 @@ function addEnvironment() {
   addVillager(8, -49, "#5274a8", "Damián, el guardia", "«La frontera está tranquila, pero nunca debemos bajar la guardia». ");
   addVillager(-24, -46, "#bd8746", "Rufino, el carretero", "«Puedo llevar mercancías hasta los pueblos más alejados». ");
   addVillager(24, -46, "#568e73", "Ada, la aprendiz de maga", "«Estoy estudiando viejos símbolos que encontré en un libro del templo». ");
+
+  // Outlying hamlets, forest belts and the wildlands beyond the old town.
+  addOuterWildlands();
+  addRoadStrip(-44, 57, -135, 155, 5.2);
+  addRoadStrip(44, 57, 125, 125, 5.2);
+  addRoadStrip(44, -39, 128, -155, 5.2);
+  addRoadStrip(0, 60, 0, 137, 7.0);
 
   // Iluminación y vegetación de los barrios.
   for (const z of [-39, 7, 36, 57]) {
@@ -1285,10 +1614,10 @@ function loadKing() {
 
 function isBlocked(x, z) {
   if (activeInterior) {
-    const origin = interiorRooms.get(activeInterior).origin;
+    const origin = activeInterior.origin;
     return x - origin.x < -8.1 || x - origin.x > 8.1 || z < -7.1 || z > 7.1;
   }
-  if (x < -65.5 || x > 65.5 || z < -65.5 || z > 65.5) return true;
+  if (x < -300 || x > 300 || z < -300 || z > 300) return true;
   if (isInsideCircularCollider(x, z, 0.55)) return true;
   return colliders.some((box) => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ);
 }
@@ -1319,6 +1648,7 @@ function updatePlayer(delta) {
 
     if (!isBlocked(nextX, player.position.z)) player.position.x = nextX;
     if (!isBlocked(player.position.x, nextZ)) player.position.z = nextZ;
+    if (!activeInterior) player.position.y = terrainHeight(player.position.x, player.position.z);
 
     // El GLB mira en sentido opuesto al que espera el controlador: quitamos
     // el giro de 180 grados para que el rey mire hacia donde se desplaza.
@@ -1332,6 +1662,7 @@ function updatePlayer(delta) {
     setActiveAnimation(idleAction, 0.8);
   }
 
+  if (!activeInterior) player.position.y = terrainHeight(player.position.x, player.position.z);
   if (mixer) mixer.update(delta);
 }
 
@@ -1343,6 +1674,7 @@ function updateVillagers(delta) {
 
     if (!isInsideCircularCollider(nextX, nextZ, 0.55)) {
       villager.group.position.x = nextX;
+      villager.group.position.y = activeInterior ? 0 : terrainHeight(nextX, nextZ);
       villager.group.position.z = nextZ;
     }
 
@@ -1356,9 +1688,24 @@ function updateVillagers(delta) {
 }
 
 function updateCamera(delta) {
-  const distance = 7.8;
-  const height = 4.0 + cameraPitch * 3;
-  const target = new THREE.Vector3(player.position.x, player.position.y + 1.4, player.position.z);
+  const target = new THREE.Vector3(
+    player.position.x,
+    player.position.y + (firstPerson ? 1.62 : 1.4),
+    player.position.z
+  );
+  if (firstPerson) {
+    const forward = new THREE.Vector3(
+      -Math.sin(cameraYaw) * Math.cos(cameraPitch),
+      Math.sin(cameraPitch),
+      -Math.cos(cameraYaw) * Math.cos(cameraPitch)
+    );
+    camera.position.lerp(target, 1 - Math.exp(-14 * delta));
+    camera.lookAt(target.clone().add(forward.multiplyScalar(24)));
+    return;
+  }
+
+  const distance = 10.5;
+  const height = 5.1 + cameraPitch * 3.5;
   const offset = new THREE.Vector3(
     Math.sin(cameraYaw) * distance,
     height,
@@ -1389,15 +1736,21 @@ function updateNearby() {
   }
 
   if (activeInterior) {
-    locationName.textContent = activeInterior === "Castillo real" ? "Interior del castillo" : "Interior: " + activeInterior;
-  } else if (player.position.z > 1 && player.position.z < 12 && Math.abs(player.position.x) < 10) {
+    locationName.textContent = "Interior: " + activeInterior.name;
+  } else if (Math.hypot(player.position.x, player.position.z - 220) < 105) {
+    locationName.textContent = "Gran Catedral de Albor";
+  } else if (Math.hypot(player.position.x, player.position.z + 112) < 85) {
+    locationName.textContent = "Castillo real";
+  } else if (Math.hypot(player.position.x, player.position.z - 4) < 22) {
     locationName.textContent = "Plaza del reino";
   } else if (player.position.z < -42 && Math.abs(player.position.x) < 48) {
     locationName.textContent = "Distrito norte";
   } else if (player.position.z < -15 && Math.abs(player.position.x) < 14) {
     locationName.textContent = "Distrito del castillo";
-  } else if (player.position.z > 62) {
-    locationName.textContent = "Puerta principal";
+  } else if (Math.abs(player.position.x - 192) < 26) {
+    locationName.textContent = "Ribera del Este";
+  } else if (Math.abs(player.position.x) > 110 || Math.abs(player.position.z) > 115) {
+    locationName.textContent = "Tierras exteriores";
   } else if (player.position.z > 38) {
     locationName.textContent = "Distrito sur";
   } else if (Math.abs(player.position.x) > 40) {
@@ -1429,14 +1782,17 @@ function showToast(message) {
   toastTimeout = window.setTimeout(() => toastElement.classList.add("hidden"), 2600);
 }
 
+function toggleCameraMode() {
+  firstPerson = !firstPerson;
+  if (kingModel) kingModel.visible = !firstPerson;
+  showToast(firstPerson ? "Vista en primera persona" : "Vista en tercera persona");
+}
+
 function interact() {
   if (dialogOpen) return;
   if (nearestInteractable) {
-    if (nearestInteractable.name === "Salir al reino") { leaveInterior(); return; }
-    if (["Castillo real", "Taberna", "Gremio de aventureros", "Herrería"].includes(nearestInteractable.name)) {
-      enterInterior(nearestInteractable.name);
-      return;
-    }
+    if (nearestInteractable.action === "exit") { leaveInterior(); return; }
+    if (nearestInteractable.action === "enter") { enterInterior(nearestInteractable); return; }
     openDialog(nearestInteractable);
   } else {
     showToast("No hay nadie cerca para interactuar.");
@@ -1447,6 +1803,7 @@ function onKeyDown(event) {
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(event.code)) event.preventDefault();
   keys.add(event.code);
   if (event.code === "KeyE" && !event.repeat) interact();
+  if (event.code === "KeyF" && !event.repeat && !dialogOpen) toggleCameraMode();
   if (event.code === "Escape" && dialogOpen) closeDialog();
 }
 
@@ -1496,8 +1853,8 @@ async function start() {
   addLights();
   addEnvironment();
   loadRandomVillagerModels();
-  camera.position.set(0, 5.5, 31);
-  camera.lookAt(0, 1, 23);
+  camera.position.set(0, 6.2, 39);
+  camera.lookAt(0, 2, 23);
 
   await loadKing();
   loadingProgress.style.width = "100%";

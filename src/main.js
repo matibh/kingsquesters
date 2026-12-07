@@ -381,7 +381,6 @@ function worldWalkHeight(x, z) {
   if (x >= -162 && x <= -48 && dockLevels.some((dockZ) => Math.abs(z - dockZ) < 2.7)) return terrainHeight(x, z) + 0.24;
   if (x >= -126 && x <= -56 && [-145, -78, -10, 58, 116].some((walkZ) => Math.abs(z - walkZ) < 1.9)) return terrainHeight(x, z) + 0.20;
   if (x >= -64 && x <= -58 && z >= -162 && z <= 136) return terrainHeight(x, z) + 0.20;
-  if (x >= -41 && x <= -11 && [-110, -5, 100].some((bridgeZ) => Math.abs(z - bridgeZ) < 3.15)) return terrainHeight(x, z) + 0.24;
   if (x >= -34 && x <= 78 && Math.abs(z + 455) < 4.2) {
     const t = THREE.MathUtils.clamp((x + 34) / 112, 0, 1);
     return THREE.MathUtils.lerp(16, 23, t);
@@ -2302,25 +2301,6 @@ function addRiftenMarket(batch, landmarkGroup) {
   }
 }
 
-function addRiftenBridge(batch, z) {
-  const span = 29;
-  for (let x = -40; x <= -11; x += 1.25) {
-    batch.box(x, 0.12, z, 1.28, 0.22, 5.7, mats.woodLight, (Math.round(x) % 2) ? "#8b6745" : "#a27e54");
-  }
-  for (const side of [-1, 1]) {
-    const edgeZ = z + side * 2.85;
-    for (let x = -40; x <= -11; x += 4.5) {
-      batch.box(x, 0.88, edgeZ, 0.32, 1.25, 0.32, mats.wood, "#4b3525");
-    }
-    batch.box(-25.5, 1.52, edgeZ, span, 0.22, 0.3, mats.woodLight, "#67482e");
-    batch.box(-25.5, 0.36, edgeZ, span, 0.16, 0.3, mats.wood, "#4a3425");
-  }
-  for (const x of [-38.5, -12.5]) {
-    batch.box(x, -0.4, z, 1.1, 2.7, 1.1, mats.wood, "#443426");
-  }
-
-}
-
 function addWhiterunEnvironment() {
   const batch = createRiftenBatch();
   const details = new THREE.Group();
@@ -2684,36 +2664,9 @@ function addRiftenEnvironment() {
   lake.position.set(-280, -2.55, 0);
   landmarkGroup.add(lake);
 
-  const canal = new THREE.Mesh(new THREE.PlaneGeometry(25, 330), waterMat);
-  canal.rotation.x = -Math.PI / 2;
-  canal.position.set(-26, -2.55, -5);
-  landmarkGroup.add(canal);
-  const canalMouth = new THREE.Mesh(new THREE.PlaneGeometry(190, 42), waterMat);
-  canalMouth.rotation.x = -Math.PI / 2;
-  canalMouth.position.set(-119, -2.55, 145);
-  landmarkGroup.add(canalMouth);
-
-  // Muros de contención de piedra a ambos lados del canal.
-  // Bancos de piedra discontinuos: cada puente abre un paso real entre barrios.
-  const canalBanks = [[-142,56],[-57.5,96],[47.5,96],[132,56]];
-  for (const [centerZ, length] of canalBanks) {
-    batch.box(-40.0, -0.85, centerZ, 2.0, 3.3, length, mats.stone, "#666b68");
-    batch.box(-12.0, -0.85, centerZ, 2.0, 3.3, length, mats.stone, "#666b68");
-    addCollider(-41.6, centerZ, 1.2, length, 0.3);
-    addCollider(-10.4, centerZ, 1.2, length, 0.3);
-  }
-  for (const z of [-145, -70, 5, 80, 140]) {
-    for (const side of [-1, 1]) {
-      const x = -26 + side * 13.2;
-      batch.box(x, -0.3, z, 1.0, 3.5, 2.0, mats.stoneLight, "#817f73");
-    }
-  }
-  // El canal se puede cruzar por tres puentes; el agua bloquea solo los tramos intermedios.
-  for (const z of [-110, -5, 100]) addRiftenBridge(batch, z);
-  for (const [centerZ, length] of [[-143,54],[-57.5,93],[47.5,93],[133,54]]) {
-    addCollider(-26, centerZ, 24, length, 0.12);
-  }
-
+  // El cauce urbano se rellenó: la plaza y las calles ahora forman una superficie
+  // continua entre Dryside y Plankside. Se mantienen únicamente el lago exterior
+  // y los muelles de madera junto a la costa.
   // Murallas de la ciudad y puerta norte abierta.
   const wallMat = mats.stone;
   const wallTint = "#77796f";

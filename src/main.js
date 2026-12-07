@@ -940,7 +940,7 @@ function addCastle() {
 }
 function addWallsAndGate() {
   const wallMaterial = mats.stone;
-  const wallHeight = 18;
+  const wallHeight = 28;
   const wallY = wallHeight / 2;
   const edge = KINGDOM_EDGE;
   const span = edge * 2;

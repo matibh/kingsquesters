@@ -408,8 +408,14 @@ function addGround() {
 
       const noise = Math.sin(x * 0.11 + z * 0.07) * 0.035 + Math.cos(z * 0.13 - x * 0.05) * 0.025;
       const cityBlend = 1 - smoothTerrainStep(180, 228, Math.max(Math.abs(x), Math.abs(z)));
+      const whiterunBlend = 1 - smoothTerrainStep(150, 235, Math.hypot(x - 430, z - 25));
+      const winterTownBlend = 1 - smoothTerrainStep(118, 178, Math.hypot(x + 150, z + 440));
+      const winterCollegeBlend = 1 - smoothTerrainStep(62, 112, Math.hypot(x - 112, z + 455));
+      const winterBlend = Math.max(winterTownBlend, winterCollegeBlend);
       color.copy(meadow).lerp(autumnEarth, 0.32 + Math.sin(x * 0.016 + z * 0.022) * 0.12);
       color.lerp(cityStone, cityBlend * 0.82);
+      color.lerp(new THREE.Color("#817761"), whiterunBlend * 0.68);
+      color.lerp(new THREE.Color("#b8c5c8"), winterBlend * 0.82);
       if (x < -130 && cityBlend > 0.2) color.lerp(new THREE.Color("#514d43"), 0.22);
       color.r = THREE.MathUtils.clamp(color.r + noise, 0, 1);
       color.g = THREE.MathUtils.clamp(color.g + noise, 0, 1);
@@ -2218,7 +2224,11 @@ function addWhiterunEnvironment() {
       batch.box(x, terrainHeight(x, z) + 0.15, z, width, 0.24, length / segments + 0.35, mats.path, "#8a806b", Math.atan2(dx, dz));
     }
   };
-  road(430, 182, 430, -110, 8.2);
+  road(430, 182, 430, 52, 8.2);
+  road(430, 52, 411, -22, 5.0);
+  road(430, 52, 449, -22, 5.0);
+  road(411, -22, 430, -70, 5.0);
+  road(449, -22, 430, -70, 5.0);
   road(315, 130, 540, 130, 5.2);
   road(322, 28, 542, 28, 5.0);
   road(350, -80, 510, -80, 5.4);
@@ -2276,6 +2286,7 @@ function addWhiterunEnvironment() {
   const treeTrunk = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 2.0, 13, 9), mats.woodLight);
   treeTrunk.position.set(430, terrainHeight(430, 2) + 7.0, 2);
   details.add(treeTrunk);
+  addCircularCollider(430, 2, 4.2);
   const crown = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(1.0, 1),
     new THREE.MeshStandardMaterial({ color: "#ffffff", flatShading: true, roughness: 1 }),

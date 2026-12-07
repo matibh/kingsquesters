@@ -1706,11 +1706,6 @@ function addDenseNeighborhoods() {
   const HOUSE_COUNT_PER_DISTRICT = 11 * 11;
   const STEP_X = 13.45;
   const STEP_Z = 13.65;
-  const totalHomes = DENSE_DISTRICT_CENTERS.length * HOUSE_COUNT_PER_DISTRICT;
-  const woodWindowsCount = 2 * (2 * HOUSE_COUNT_PER_DISTRICT) * DENSE_DISTRICT_CENTERS.length +
-    HOUSE_COUNT_PER_DISTRICT * DENSE_DISTRICT_CENTERS.length;
-  void woodWindowsCount;
-
   let houseCount = 0;
   let districtIndex = 0;
 
@@ -1863,8 +1858,8 @@ function addDenseNeighborhoods() {
         const roofY = y + 0.48 + totalHeight + 0.2;
         setCityInstance(cityFlatRoof, flatRoofIndex++, x, roofY, z, width + 0.65, 0.4, depth + 0.65, houseYaw, house.roofColor);
         const railY = roofY + 0.42;
-        setCityInstance(cityParapets, parapetIndex++, x, railY, z + Math.cos(houseYaw) * depth / 2, width + 0.5, 0.72, 0.3, houseYaw, "#d2c5ae");
-        setCityInstance(cityParapets, parapetIndex++, x, railY, z - Math.cos(houseYaw) * depth / 2, width + 0.5, 0.72, 0.3, houseYaw, "#d2c5ae");
+        setCityInstance(cityParapets, parapetIndex++, x + frontX * depth / 2, railY, z + frontZ * depth / 2, width + 0.5, 0.72, 0.3, houseYaw, "#d2c5ae");
+        setCityInstance(cityParapets, parapetIndex++, x - frontX * depth / 2, railY, z - frontZ * depth / 2, width + 0.5, 0.72, 0.3, houseYaw, "#d2c5ae");
         setCityInstance(cityParapets, parapetIndex++, x + Math.cos(houseYaw) * width / 2, railY, z - Math.sin(houseYaw) * width / 2, 0.3, 0.72, depth + 0.5, houseYaw, "#d2c5ae");
         setCityInstance(cityParapets, parapetIndex++, x - Math.cos(houseYaw) * width / 2, railY, z + Math.sin(houseYaw) * width / 2, 0.3, 0.72, depth + 0.5, houseYaw, "#d2c5ae");
       }
@@ -1887,18 +1882,6 @@ function addDenseNeighborhoods() {
       for (let floor = 1; floor < house.stories; floor += 1) {
         setCityInstance(cityBands, bandIndex++, doorX, y + floor * house.storyHeight + 0.28, doorZ, width + 0.35, 0.18, 0.16, houseYaw, "#e8d4b7");
       }
-      if (house.balcony) {
-        for (let floor = 1; floor < house.stories; floor += 1) {
-          if (random() >= 0.78) continue;
-          const balconyY = y + floor * house.storyHeight + 0.43;
-          const balconyZ = z + frontZ * (depth / 2 + 0.68);
-          const balconyX = x + frontX * (depth / 2 + 0.68);
-          const balconyFrontX = balconyX + frontX * 0.62;
-          const balconyFrontZ = balconyZ + frontZ * 0.62;
-          setCityInstance(cityBalconies, balconyIndex++, balconyX, balconyY, balconyZ, 3.0, 0.18, 1.25, houseYaw, "#805335");
-          setCityInstance(cityBalconies, balconyIndex++, balconyFrontX, balconyY + 0.56, balconyFrontZ, 3.0, 0.74, 0.14, houseYaw, "#bd8b5d");
-        }
-      }
       if (house.waterTank) {
         setCityInstance(cityTanks, tankIndex++, x + rightX * width * 0.25, y + 0.48 + totalHeight + 1.05, z - frontZ * depth * 0.18, 1.35, 1.6, 1.35, houseYaw, "#5b7771");
       }
@@ -1908,6 +1891,15 @@ function addDenseNeighborhoods() {
       if (house.shop) {
         setCityInstance(cityAwnings, awningIndex++, doorX + frontX * 0.65, y + 2.55, doorZ + frontZ * 0.65, width * 0.72, 0.22, 1.1, houseYaw, awningPalette[Math.floor(random() * awningPalette.length)]);
       }
+    }
+
+    for (const balcony of balconies) {
+      const frontX = Math.sin(balcony.yaw);
+      const frontZ = Math.cos(balcony.yaw);
+      const balconyFrontX = balcony.x + frontX * 0.62;
+      const balconyFrontZ = balcony.z + frontZ * 0.62;
+      setCityInstance(cityBalconies, balconyIndex++, balcony.x, balcony.y, balcony.z, 3.0, 0.18, 1.25, balcony.yaw, "#805335");
+      setCityInstance(cityBalconies, balconyIndex++, balconyFrontX, balcony.y + 0.56, balconyFrontZ, 3.0, 0.74, 0.14, balcony.yaw, "#bd8b5d");
     }
 
     let alleyIndex = 0;
@@ -1920,6 +1912,22 @@ function addDenseNeighborhoods() {
     for (let lane = 0; lane <= 10; lane += 1) {
       const localZ = (lane - 5.5) * STEP_Z + STEP_Z / 2;
       setCityInstance(cityAlleys, alleyIndex++, 0, 0.035, localZ, crossLength, 0.08, 1.65, yaw, "#92795c");
+    }
+
+    const instanceChecks = [
+      [cityFoundation, foundationIndex], [cityWall, wallIndex],
+      [cityFlatRoof, flatRoofIndex], [cityPitchedRoof, pitchedRoofIndex],
+      [cityParapets, parapetIndex], [cityDoors, doorIndex],
+      [cityDoorFrames, doorFrameIndex], [cityWindowFrames, windowIndex],
+      [cityWindows, windowIndex], [cityBands, bandIndex],
+      [cityBalconies, balconyIndex], [cityTanks, tankIndex],
+      [citySheds, shedIndex], [cityAwnings, awningIndex],
+      [cityAlleys, alleyIndex]
+    ];
+    for (const [mesh, actual] of instanceChecks) {
+      if ((mesh?.count || 0) !== actual) {
+        throw new Error("Instancias de barrio desincronizadas: " + (mesh?.count || 0) + " vs " + actual);
+      }
     }
 
     for (const mesh of district.children) {

@@ -1842,6 +1842,8 @@ function addDenseNeighborhoods() {
     return false;
   });
 
+  const alleySegmentsPerCell = Math.ceil(STEP / 8);
+  const alleySegmentLength = STEP / alleySegmentsPerCell;
   const chunks = new Map();
   let houseCount = 0;
   let twoStoryCount = 0;
@@ -1966,7 +1968,7 @@ function addDenseNeighborhoods() {
     const awnings = houses.filter((house) => house.shop);
     const chunkColumns = maxCol - minCol + 1;
     const chunkRows = maxRow - minRow + 1;
-    const alleyCount = (chunkColumns + 1) * chunkRows + (chunkRows + 1) * chunkColumns;
+    const alleyCount = ((chunkColumns + 1) * chunkRows + (chunkRows + 1) * chunkColumns) * alleySegmentsPerCell;
 
     const cityWall = createCityInstance(district, box, wallMaterial, houses.length);
     const cityFoundation = createCityInstance(district, box, stoneMaterial, houses.length);
@@ -2061,21 +2063,21 @@ function addDenseNeighborhoods() {
     for (let lane = 0; lane <= chunkColumns; lane += 1) {
       const localX = firstLocalX + (lane - 0.5) * STEP;
       const worldX = centerX + localX;
-      for (let segment = 0; segment < chunkRows; segment += 1) {
-        const localZ = GRID_START + (minRow + segment + 0.5) * STEP - centerZ;
+      for (let segment = 0; segment < chunkRows * alleySegmentsPerCell; segment += 1) {
+        const localZ = GRID_START + (minRow + (segment + 0.5) / alleySegmentsPerCell) * STEP - centerZ;
         const worldZ = centerZ + localZ;
         const y = terrainHeight(worldX, worldZ) - baseY + 0.08;
-        setCityInstance(cityAlleys, alleyIndex++, localX, y, localZ, 3.4, 0.16, STEP + 0.5, 0, "#92795c");
+        setCityInstance(cityAlleys, alleyIndex++, localX, y, localZ, 3.4, 0.16, alleySegmentLength + 0.45, 0, "#92795c");
       }
     }
     for (let lane = 0; lane <= chunkRows; lane += 1) {
       const localZ = firstLocalZ + (lane - 0.5) * STEP;
       const worldZ = centerZ + localZ;
-      for (let segment = 0; segment < chunkColumns; segment += 1) {
-        const localX = GRID_START + (minCol + segment + 0.5) * STEP - centerX;
+      for (let segment = 0; segment < chunkColumns * alleySegmentsPerCell; segment += 1) {
+        const localX = GRID_START + (minCol + (segment + 0.5) / alleySegmentsPerCell) * STEP - centerX;
         const worldX = centerX + localX;
         const y = terrainHeight(worldX, worldZ) - baseY + 0.08;
-        setCityInstance(cityAlleys, alleyIndex++, localX, y, localZ, STEP + 0.5, 0.16, 3.4, 0, "#92795c");
+        setCityInstance(cityAlleys, alleyIndex++, localX, y, localZ, alleySegmentLength + 0.45, 0.16, 3.4, 0, "#92795c");
       }
     }
 
@@ -2323,22 +2325,37 @@ function addWhiterunEnvironment() {
   const wall = mats.stone;
   const wallLight = mats.stoneLight;
 
-  // Defensive ring around three terraces; the southern gate remains open.
+  // Defensive ring around the terraces. Every short section sits on its own
+  // terrain sample, preventing long flat walls from floating over the slopes.
   for (const [x, z, w, d] of [
     [280, 32, 5, 330], [580, 32, 5, 330], [430, -132, 305, 5],
     [330, 195, 105, 5], [530, 195, 105, 5]
   ]) {
-    batch.box(x, terrainHeight(x, z) + 4.1, z, w, 8.2, d, wall, "#77776c");
-    addCollider(x, z, w, d, 0.6);
+    const alongZ = d > w;
+    const length = alongZ ? d : w;
+    const count = Math.ceil(length / 12);
+    const step = length / count;
+    for (let i = 0; i < count; i += 1) {
+      const cx = alongZ ? x : x - w / 2 + (i + 0.5) * step;
+      const cz = alongZ ? z - d / 2 + (i + 0.5) * step : z;
+      const segmentWidth = alongZ ? w : step + 0.2;
+      const segmentDepth = alongZ ? step + 0.2 : d;
+      const groundY = terrainHeight(cx, cz);
+      batch.box(cx, groundY + 4.1, cz, segmentWidth, 8.2, segmentDepth, wall, "#77776c");
+      addCollider(cx, cz, segmentWidth, segmentDepth, 0.6);
+    }
   }
   for (const x of [378, 482]) {
-    batch.box(x, 6.0, 195, 12, 12, 12, wallLight, "#9a988a");
-    batch.box(x, 12.8, 195, 13.5, 1.0, 13.5, wall, "#5f625c");
-    batch.box(x, 16.2, 195, 8.0, 6.0, 8.0, mats.roof, "#554f45");
+    const gateGround = terrainHeight(x, 195);
+    batch.box(x, gateGround + 6.0, 195, 12, 12, 12, wallLight, "#9a988a");
+    batch.box(x, gateGround + 12.8, 195, 13.5, 1.0, 13.5, wall, "#5f625c");
+    batch.box(x, gateGround + 16.2, 195, 8.0, 6.0, 8.0, mats.roof, "#554f45");
   }
-  batch.box(430, 9.4, 195, 92, 1.2, 8, wall, "#64675f");
+  batch.box(430, terrainHeight(430, 195) + 9.4, 195, 92, 1.2, 8, wall, "#64675f");
   for (const x of [286, 574]) {
-    for (let z = -118; z <= 180; z += 18) batch.box(x, 8.7, z, 1.2, 1.1, 2.0, wallLight, "#a39e8d");
+    for (let z = -118; z <= 180; z += 18) {
+      batch.box(x, terrainHeight(x, z) + 8.7, z, 1.2, 1.1, 2.0, wallLight, "#a39e8d");
+    }
   }
 
   // Broad cobbled lanes, stairs and retaining walls tie the three levels together.
@@ -2362,13 +2379,13 @@ function addWhiterunEnvironment() {
   road(322, 28, 542, 28, 5.0);
   road(350, -80, 510, -80, 5.4);
 
-  for (let i = 0; i < 14; i += 1) {
-    const y = 2.0 + i * 1.15;
-    const z = 78 - i * 8.0;
-    batch.box(430, y, z, 9.2, 0.3, 1.25, i % 2 ? mats.stoneLight : mats.stone, "#8d8b7c");
-  }
+  // Retaining walls along the central stair corridor follow each terrace level.
   for (const side of [-1, 1]) {
-    batch.box(430 + side * 7.0, 8.0, -5, 2.2, 16, 104, wall, "#73756d");
+    for (let z = -57; z < 47; z += 8) {
+      const x = 430 + side * 7.0;
+      const groundY = terrainHeight(x, z + 4);
+      batch.box(x, groundY + 4.0, z + 4, 2.2, 8.0, 8.3, wall, "#73756d");
+    }
   }
 
   // Plains District: gate, market square, smith, inn, merchants and Breezehome.
@@ -2849,8 +2866,9 @@ function addRiftenEnvironment() {
     [-213, -129, "#6f5136"], [-213, -20, "#7a5938"], [-213, 91, "#715339"],
     [-88, -127, "#8d6948"], [-63, 112, "#6d5138"]
   ]) {
+    const groundOffset = terrainHeight(x, z) - RIFTEN_BASELINE;
     for (let i = 0; i < 3; i += 1) {
-      batch.box(x + (i - 1) * 0.75, 0.72 + i * 0.05, z, 0.9, 1.3, 0.9, mats.woodLight, tint);
+      batch.box(x + (i - 1) * 0.75, groundOffset + 0.72 + i * 0.05, z, 0.9, 1.3, 0.9, mats.woodLight, tint);
     }
   }
   // Faroles cálidos: sin luces puntuales ni sombras en tiempo real.
@@ -2861,10 +2879,11 @@ function addRiftenEnvironment() {
     [-112, -44], [-112, 18], [-177, -20], [-177, 85],
     [70, -112], [152, -140], [73, 8], [151, 18], [120, 145]
   ]) {
-    batch.cylinder(x, 1.9, z, 0.12, 3.8, 0.12, mats.wood, "#473323");
-    batch.box(x, 3.7, z, 0.65, 0.65, 0.65, mats.iron, "#443e34");
-    batch.box(x, 3.7, z, 0.34, 0.38, 0.34, lanternMat, "#ffffff");
-    batch.box(x, 4.08, z, 0.78, 0.18, 0.78, mats.wood, "#493323");
+    const groundOffset = terrainHeight(x, z) - RIFTEN_BASELINE;
+    batch.cylinder(x, groundOffset + 1.9, z, 0.12, 3.8, 0.12, mats.wood, "#473323");
+    batch.box(x, groundOffset + 3.7, z, 0.65, 0.65, 0.65, mats.iron, "#443e34");
+    batch.box(x, groundOffset + 3.7, z, 0.34, 0.38, 0.34, lanternMat, "#ffffff");
+    batch.box(x, groundOffset + 4.08, z, 0.78, 0.18, 0.78, mats.wood, "#493323");
   }
 
   // Acceso exterior norte y establos junto al camino de carruajes.

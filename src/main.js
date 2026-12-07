@@ -424,7 +424,10 @@ function addGround() {
       const b = a + 1;
       const c = a + segments + 1;
       const d = c + 1;
-      indices.push(a, c, b, b, c, d);
+      const centerX = -half + ((ix + 0.5) / segments) * size;
+      const centerZ = -half + ((iz + 0.5) / segments) * size;
+      const winterholdSeaGap = centerX > -48 && centerX < 82 && centerZ > -610 && centerZ < -340;
+      if (!winterholdSeaGap) indices.push(a, c, b, b, c, d);
     }
   }
 
@@ -2204,15 +2207,21 @@ function addWhiterunEnvironment() {
   }
 
   // Broad cobbled lanes, stairs and retaining walls tie the three levels together.
-  const road = (x1, z1, x2, z2, width, y = 0.12) => {
+  const road = (x1, z1, x2, z2, width) => {
     const dx = x2 - x1, dz = z2 - z1;
     const length = Math.hypot(dx, dz);
-    batch.box((x1 + x2) / 2, y, (z1 + z2) / 2, width, 0.24, length, mats.path, "#8a806b", Math.atan2(dx, dz));
+    const segments = Math.max(1, Math.ceil(length / 7));
+    for (let i = 0; i < segments; i += 1) {
+      const t = (i + 0.5) / segments;
+      const x = THREE.MathUtils.lerp(x1, x2, t);
+      const z = THREE.MathUtils.lerp(z1, z2, t);
+      batch.box(x, terrainHeight(x, z) + 0.15, z, width, 0.24, length / segments + 0.35, mats.path, "#8a806b", Math.atan2(dx, dz));
+    }
   };
-  road(430, 182, 430, -110, 8.2, 0.3);
-  road(315, 130, 540, 130, 5.2, 0.25);
-  road(322, 28, 542, 28, 5.0, terrainHeight(430, 28) + 0.15);
-  road(350, -80, 510, -80, 5.4, terrainHeight(430, -80) + 0.15);
+  road(430, 182, 430, -110, 8.2);
+  road(315, 130, 540, 130, 5.2);
+  road(322, 28, 542, 28, 5.0);
+  road(350, -80, 510, -80, 5.4);
 
   for (let i = 0; i < 14; i += 1) {
     const y = 2.0 + i * 1.15;
@@ -2316,7 +2325,7 @@ function addWhiterunEnvironment() {
   for (const [x, z, y, count] of [[430, 78, 1.2, 12], [430, -40, 12.0, 10]]) {
     for (let i = 0; i < count; i += 1) {
       const stepZ = z - i * 3.2;
-      const stepY = y + i * (i < 5 ? 0.18 : 0.12);
+      const stepY = terrainHeight(x, stepZ) + 0.18;
       batch.box(x, stepY, stepZ, 10, 0.32, 2.8, wallLight, "#999487");
     }
   }
@@ -2379,6 +2388,14 @@ function addWinterholdEnvironment() {
   ];
   for (const b of winterHomes) addRiftenBuilding(batch, b);
 
+  // Vertical gorge walls expose the water far below the bridge deck.
+  for (let z = -585; z <= -344; z += 24) {
+    const rise = 31 + (Math.sin(z * 0.035) + 1) * 4.5;
+    batch.box(-48, 1.5, z, 12, rise, 25, darkRock, "#626d70", 0, 0.05);
+    batch.box(82, 4.5, z, 12, rise + 7, 25, darkRock, "#727b7d", 0, -0.04);
+    batch.box(-48, 1.5 + rise * 0.5, z - 1, 13.5, 1.2, 25.5, snowStone, "#aeb8b9");
+    batch.box(82, 4.5 + (rise + 7) * 0.5, z - 1, 13.5, 1.2, 25.5, snowStone, "#c0c9c8");
+  }
   // Rocky gap and a long stone bridge from the ruined town to the College.
   const bridgeStart = -34, bridgeEnd = 78, bridgeZ = -455;
   for (let x = bridgeStart; x <= bridgeEnd; x += 2.0) {
@@ -2473,10 +2490,10 @@ function addWinterholdEnvironment() {
 function addNordicRoadNetwork() {
   const batch = createRiftenBatch();
   const paths = [
-    [[0, -211], [48, -255], [145, -285], [265, -245], [350, -145], [430, 188]],
+    [[0, -211], [48, -255], [145, -285], [230, -265], [245, -190], [245, 100], [315, 230], [430, 232]],
     [[-12, -220], [-80, -260], [-112, -318], [-155, -345]],
     [[-155, -345], [-155, -370], [-150, -390]],
-    [[-95, -405], [-66, -430], [-34, -455]]
+    [[-150, -390], [-125, -413], [-85, -435], [-34, -455]]
   ];
   const roadMats = [mats.path, mats.stone, mats.path, mats.stone];
   for (let p = 0; p < paths.length; p += 1) {

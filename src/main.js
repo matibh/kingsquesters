@@ -38,6 +38,12 @@ const circularColliders = [];
 const interactables = [];
 const villagers = [];
 const keys = new Set();
+const movePad = document.querySelector("#move-pad");
+const moveStick = document.querySelector("#move-stick");
+const runTouch = document.querySelector("#run-touch");
+const interactTouch = document.querySelector("#interact-touch");
+const cameraTouch = document.querySelector("#camera-touch");
+let joystickPointer = null;
 let buildingSerial = 0;
 
 const KINGDOM_SIZE = 1400;
@@ -3196,6 +3202,54 @@ function interact() {
     showToast("No hay nadie cerca para interactuar.");
   }
 }
+
+
+function clearTouchMovement() {
+  ["KeyW","KeyA","KeyS","KeyD"].forEach((key) => keys.delete(key));
+  if (moveStick) moveStick.style.transform = "translate(-50%, -50%)";
+}
+if (movePad && moveStick) {
+  const updateJoystick = (event) => {
+    const rect = movePad.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const max = rect.width * 0.31;
+    const dx = event.clientX - cx;
+    const dy = event.clientY - cy;
+    const length = Math.hypot(dx, dy) || 1;
+    const scale = Math.min(1, max / length);
+    const x = dx * scale;
+    const y = dy * scale;
+    moveStick.style.transform = `translate(calc(-50% + ${x}px), calc(-50% + ${y}px))`;
+    ["KeyW","KeyA","KeyS","KeyD"].forEach((key) => keys.delete(key));
+    if (y < -max * 0.22) keys.add("KeyW");
+    if (y > max * 0.22) keys.add("KeyS");
+    if (x < -max * 0.22) keys.add("KeyA");
+    if (x > max * 0.22) keys.add("KeyD");
+  };
+  movePad.addEventListener("pointerdown", (event) => {
+    event.preventDefault();
+    joystickPointer = event.pointerId;
+    movePad.setPointerCapture(event.pointerId);
+    updateJoystick(event);
+  });
+  movePad.addEventListener("pointermove", (event) => {
+    if (event.pointerId === joystickPointer) updateJoystick(event);
+  });
+  const releaseJoystick = (event) => {
+    if (event.pointerId !== joystickPointer) return;
+    joystickPointer = null;
+    clearTouchMovement();
+  };
+  movePad.addEventListener("pointerup", releaseJoystick);
+  movePad.addEventListener("pointercancel", releaseJoystick);
+}
+if (runTouch) {
+  runTouch.addEventListener("pointerdown", (event) => { event.preventDefault(); keys.add("ShiftLeft"); });
+  ["pointerup","pointercancel","pointerleave"].forEach((type) => runTouch.addEventListener(type, () => keys.delete("ShiftLeft")));
+}
+interactTouch?.addEventListener("click", () => interact());
+cameraTouch?.addEventListener("click", () => toggleCameraMode());
 
 function onKeyDown(event) {
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(event.code)) event.preventDefault();

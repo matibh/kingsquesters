@@ -19,9 +19,9 @@ const toastElement = document.querySelector("#toast");
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#9fd8f6");
-scene.fog = new THREE.Fog("#9fd8f6", 240, 620);
+scene.fog = new THREE.Fog("#9fd8f6", 2400, 6200);
 
-const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 900);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 9000);
 const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -38,6 +38,16 @@ const interactables = [];
 const villagers = [];
 const keys = new Set();
 let buildingSerial = 0;
+
+const KINGDOM_SIZE = 6400;
+const KINGDOM_EDGE = 3000;
+const SETTLEMENT_SPREAD = 3.8;
+const CASTLE_CENTER_Z = -400;
+const CATHEDRAL_CENTER_Z = 700;
+const OUTPOST_FLAT_CENTERS = [
+  [-551, -589], [486, -627], [475, 475],
+  [942, 323], [-646, 646], [-893, -133]
+];
 let firstPerson = false;
 
 const world = new THREE.Group();
@@ -150,26 +160,31 @@ function smoothTerrainStep(edge0, edge1, value) {
 
 function terrainHeight(x, z) {
   const townDistance = Math.hypot(x, z);
-  const castleDistance = Math.hypot(x, z + 112);
-  const cathedralDistance = Math.hypot(x, z - 220);
+  const castleDistance = Math.hypot(x, z - CASTLE_CENTER_Z);
+  const cathedralDistance = Math.hypot(x, z - CATHEDRAL_CENTER_Z);
+  let outpostWeight = 0;
+  for (const [centerX, centerZ] of OUTPOST_FLAT_CENTERS) {
+    outpostWeight = Math.max(outpostWeight, 1 - smoothTerrainStep(42, 82, Math.hypot(x - centerX, z - centerZ)));
+  }
   const flatWeight = Math.max(
-    1 - smoothTerrainStep(100, 150, townDistance),
-    1 - smoothTerrainStep(78, 125, castleDistance),
-    1 - smoothTerrainStep(105, 155, cathedralDistance)
+    1 - smoothTerrainStep(340, 480, townDistance),
+    1 - smoothTerrainStep(235, 375, castleDistance),
+    1 - smoothTerrainStep(315, 465, cathedralDistance),
+    outpostWeight
   );
   const rolling =
-    Math.sin(x * 0.018 + z * 0.011) * 8.5 +
-    Math.cos(z * 0.024 - x * 0.013) * 6.5 +
-    Math.sin(x * 0.052) * Math.cos(z * 0.047) * 2.2;
-  const distantRidge = Math.pow(Math.max(0, Math.sin(x * 0.014 + z * 0.008)), 3) * 13;
-  const riverX = 192 + Math.sin(z * 0.014) * 18 + Math.sin(z * 0.037) * 5;
-  const riverCut = Math.exp(-Math.pow((x - riverX) / 10, 2)) * 4.2;
+    Math.sin(x * 0.0018 + z * 0.0011) * 8.5 +
+    Math.cos(z * 0.0024 - x * 0.0013) * 6.5 +
+    Math.sin(x * 0.0052) * Math.cos(z * 0.0047) * 2.2;
+  const distantRidge = Math.pow(Math.max(0, Math.sin(x * 0.0014 + z * 0.0008)), 3) * 18;
+  const riverX = 1920 + Math.sin(z * 0.0014) * 180 + Math.sin(z * 0.0037) * 50;
+  const riverCut = Math.exp(-Math.pow((x - riverX) / 100, 2)) * 8.2;
   return (rolling + distantRidge) * (1 - flatWeight) - riverCut * (1 - flatWeight);
 }
 
 function addGround() {
-  const size = 640;
-  const segments = 160;
+  const size = KINGDOM_SIZE;
+  const segments = 480;
   const half = size / 2;
   const positions = [];
   const colors = [];
@@ -183,13 +198,13 @@ function addGround() {
       const height = terrainHeight(x, z);
       positions.push(x, height - 0.12, z);
 
-      const variation = Math.sin(x * 0.031 + z * 0.017) * 0.045 +
-        Math.cos(z * 0.026 - x * 0.019) * 0.035;
+      const variation = Math.sin(x * 0.0031 + z * 0.0017) * 0.045 +
+        Math.cos(z * 0.0026 - x * 0.0019) * 0.035;
       if (height > 8.5) color.setRGB(0.39 + variation, 0.43 + variation, 0.39 + variation);
       else if (height > 4.8) color.setRGB(0.43 + variation, 0.49 + variation, 0.34 + variation);
       else color.setRGB(0.30 + variation, 0.55 + variation, 0.24 + variation);
 
-      const dryland = smoothTerrainStep(0.2, 0.95, Math.sin(z * 0.008 + x * 0.003)) * (z > 95 ? 0.16 : 0);
+      const dryland = smoothTerrainStep(0.2, 0.95, Math.sin(z * 0.0008 + x * 0.0003)) * (z > 950 ? 0.16 : 0);
       color.lerp(new THREE.Color("#b69b59"), dryland);
       colors.push(color.r, color.g, color.b);
     }
@@ -224,13 +239,13 @@ function addGround() {
 function addEasternRiverAndBridge() {
   const positions = [];
   const indices = [];
-  const steps = 120;
-  const halfWidth = 7.2;
+  const steps = 480;
+  const halfWidth = 72;
 
   for (let i = 0; i <= steps; i += 1) {
-    const z = -300 + (i / steps) * 600;
-    const centerX = 192 + Math.sin(z * 0.014) * 18 + Math.sin(z * 0.037) * 5;
-    const waterY = terrainHeight(centerX, z) + 1.05;
+    const z = -KINGDOM_EDGE + (i / steps) * KINGDOM_EDGE * 2;
+    const centerX = 1920 + Math.sin(z * 0.0014) * 180 + Math.sin(z * 0.0037) * 50;
+    const waterY = terrainHeight(centerX, z) + 1.1;
     positions.push(centerX - halfWidth, waterY, z, centerX + halfWidth, waterY, z);
     if (i < steps) {
       const a = i * 2;
@@ -247,11 +262,11 @@ function addEasternRiverAndBridge() {
     transparent: true, opacity: 0.92, side: THREE.DoubleSide
   })));
 
-  const bridgeX = 192;
+  const bridgeX = 1920;
   const bridgeY = terrainHeight(bridgeX, 0) + 1.2;
-  addMesh(world, new THREE.BoxGeometry(28, 1.15, 13), mats.stoneLight, { x: bridgeX, y: bridgeY, z: 0 });
+  addMesh(world, new THREE.BoxGeometry(280, 11.5, 130), mats.stoneLight, { x: bridgeX, y: bridgeY, z: 0 });
   for (const side of [-1, 1]) {
-    addMesh(world, new THREE.BoxGeometry(28, 1.4, 0.5), mats.stone, { x: bridgeX, y: bridgeY + 1, z: side * 6.1 });
+    addMesh(world, new THREE.BoxGeometry(280, 14, 5), mats.stone, { x: bridgeX, y: bridgeY + 8, z: side * 62 });
   }
 }
 
@@ -260,20 +275,20 @@ function addOuterWildlands() {
   const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const forestSpots = [];
   let attempts = 0;
-  while (forestSpots.length < 124 && attempts < 1000) {
+  while (forestSpots.length < 124 && attempts < 1200) {
     attempts += 1;
     const angle = random() * Math.PI * 2;
-    const radius = 132 + random() * 155;
+    const radius = 1320 + random() * 1550;
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
-    const riverX = 192 + Math.sin(z * 0.014) * 18;
-    const nearRiver = Math.abs(x - riverX) < 16;
-    const nearMonument = Math.hypot(x, z + 112) < 72 || Math.hypot(x, z - 220) < 90;
-    if (nearRiver || nearMonument || Math.hypot(x, z) < 118) continue;
+    const riverX = 1920 + Math.sin(z * 0.0014) * 180 + Math.sin(z * 0.0037) * 50;
+    const nearRiver = Math.abs(x - riverX) < 160;
+    const nearMonument = Math.hypot(x, z - CASTLE_CENTER_Z) < 720 ||
+      Math.hypot(x, z - CATHEDRAL_CENTER_Z) < 900;
+    if (nearRiver || nearMonument || Math.hypot(x, z) < 1180) continue;
     forestSpots.push({ x, z, scale: 1.0 + random() * 0.9, variant: Math.floor(random() * 4) });
   }
 
-  // Instanced forest: two draw calls for the entire distant woodland.
   const forestTrunks = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(0.23, 0.4, 2.8, 6),
     mats.trunk,
@@ -313,18 +328,21 @@ function addOuterWildlands() {
   );
   const dummy = new THREE.Object3D();
   let index = 0;
-  while (index < 70) {
-    const x = (random() - 0.5) * 550;
-    const z = (random() - 0.5) * 550;
+  let rockAttempts = 0;
+  while (index < 70 && rockAttempts < 1200) {
+    rockAttempts += 1;
+    const x = (random() - 0.5) * 5500;
+    const z = (random() - 0.5) * 5500;
     const height = terrainHeight(x, z);
-    if (height < 5.5 || Math.hypot(x, z) < 145) continue;
+    if (height < 5.5 || Math.hypot(x, z) < 1200) continue;
     dummy.position.set(x, height + 0.5, z);
-    const scale = 1.2 + random() * 3.0;
+    const scale = 12 + random() * 30;
     dummy.scale.set(scale * 1.4, scale, scale);
     dummy.rotation.set(random(), random() * Math.PI, random());
     dummy.updateMatrix();
     rocks.setMatrixAt(index++, dummy.matrix);
   }
+  rocks.count = index;
   rocks.instanceMatrix.needsUpdate = true;
   world.add(rocks);
 
@@ -340,7 +358,6 @@ function addOuterWildlands() {
     addHouse(name, x, z, wallColor, roofColor, 10, 8, 5.2);
   }
 }
-
 
 function makePathTile(x, z, width, depth, colorIndex = 0) {
   const tile = addMesh(
@@ -366,21 +383,58 @@ function addRoad(x1, z1, x2, z2, width = 3.8) {
   }
 }
 
-function addRoadStrip(x1, z1, x2, z2, width = 3.8) {
+function addRoadStrip(x1, z1, x2, z2, width = 3.8, spread = true) {
+  const coordinateScale = spread ? SETTLEMENT_SPREAD : 1;
+  x1 *= coordinateScale;
+  z1 *= coordinateScale;
+  x2 *= coordinateScale;
+  z2 *= coordinateScale;
+
   const length = Math.hypot(x2 - x1, z2 - z1);
-  const angle = Math.atan2(x2 - x1, z2 - z1);
-  const road = addMesh(world, new THREE.BoxGeometry(width, 0.11, length), mats.path, {
-    x: (x1 + x2) / 2,
-    y: -0.012,
-    z: (z1 + z2) / 2
-  });
-  road.rotation.y = angle;
-  road.castShadow = false;
+  if (length < 0.01) return;
+  const directionX = (x2 - x1) / length;
+  const directionZ = (z2 - z1) / length;
+  const perpendicularX = directionZ;
+  const perpendicularZ = -directionX;
+  const segments = Math.max(1, Math.ceil(length / 12));
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+
+  for (let i = 0; i <= segments; i += 1) {
+    const t = i / segments;
+    const centerX = THREE.MathUtils.lerp(x1, x2, t);
+    const centerZ = THREE.MathUtils.lerp(z1, z2, t);
+    const leftX = centerX + perpendicularX * width / 2;
+    const leftZ = centerZ + perpendicularZ * width / 2;
+    const rightX = centerX - perpendicularX * width / 2;
+    const rightZ = centerZ - perpendicularZ * width / 2;
+    positions.push(
+      leftX, terrainHeight(leftX, leftZ) + 0.12, leftZ,
+      rightX, terrainHeight(rightX, rightZ) + 0.12, rightZ
+    );
+    uvs.push(0, t * length / 12, 1, t * length / 12);
+    if (i < segments) {
+      const a = i * 2;
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const road = new THREE.Mesh(geometry, mats.path);
+  road.frustumCulled = true;
+  world.add(road);
 }
 
 function addTree(x, z, scale = 1, variant = 0) {
   const group = new THREE.Group();
-  group.position.set(x, 0, z);
+  const treeX = x * SETTLEMENT_SPREAD;
+  const treeZ = z * SETTLEMENT_SPREAD;
+  group.position.set(treeX, terrainHeight(treeX, treeZ), treeZ);
   group.scale.setScalar(scale);
   world.add(group);
   const trunkHeight = variant % 3 === 2 ? 2.2 : 1.8;
@@ -405,7 +459,9 @@ function addTree(x, z, scale = 1, variant = 0) {
 
 function addLantern(x, z) {
   const group = new THREE.Group();
-  group.position.set(x, 0, z);
+  const lanternX = x * SETTLEMENT_SPREAD;
+  const lanternZ = z * SETTLEMENT_SPREAD;
+  group.position.set(lanternX, terrainHeight(lanternX, lanternZ), lanternZ);
   world.add(group);
   addMesh(group, new THREE.CylinderGeometry(0.09, 0.13, 2.5, 6), mats.wood, { x: 0, y: 1.25, z: 0 });
   addMesh(group, new THREE.BoxGeometry(0.48, 0.52, 0.48), mats.iron, { x: 0, y: 2.6, z: 0 });
@@ -446,8 +502,10 @@ function getHouseMaterial(color, type) {
   return mat;
 }
 function addHouse(name, x, z, color, roofColor, width = 7, depth = 6, height = 4.1) {
+  const houseX = x * SETTLEMENT_SPREAD;
+  const houseZ = z * SETTLEMENT_SPREAD;
   const group = new THREE.Group();
-  group.position.set(x, terrainHeight(x, z), z);
+  group.position.set(houseX, terrainHeight(houseX, houseZ), houseZ);
   world.add(group);
 
   const wallMaterial = getHouseMaterial(color, "wall");
@@ -501,8 +559,8 @@ function addHouse(name, x, z, color, roofColor, width = 7, depth = 6, height = 4
   }
 
   const buildingId = "house-" + (++buildingSerial);
-  const entryPosition = { x, z: z + depth / 2 + 3.1, rotation: Math.PI };
-  addCollider(x, z, width + 1.1, depth + 1.1, 0.8);
+  const entryPosition = { x: houseX, z: houseZ + depth / 2 + 3.1, rotation: Math.PI };
+  addCollider(houseX, houseZ, width + 1.1, depth + 1.1, 0.8);
   interactables.push({
     id: buildingId,
     interiorKey: buildingId,
@@ -540,7 +598,7 @@ function getBuildingDescription(name) {
 
 function addCastle() {
   const castle = new THREE.Group();
-  castle.position.set(0, terrainHeight(0, -112), -112);
+  castle.position.set(0, terrainHeight(0, CASTLE_CENTER_Z), CASTLE_CENTER_Z);
   world.add(castle);
 
   const gold = material("#f2c34e", 0.55);
@@ -628,45 +686,47 @@ function addCastle() {
     });
   }
 
-  castle.scale.setScalar(2.8);
-  addCollider(0, -112, 86, 76, 1.0);
+  castle.scale.setScalar(8.4);
+  addCollider(0, CASTLE_CENTER_Z, 258, 228, 3.0);
   interactables.push({
     id: "castle",
     interiorKey: "castle",
     action: "enter",
     name: "Castillo real",
     x: 0,
-    z: -67.5,
-    entryPosition: { x: 0, z: -67.5, rotation: Math.PI },
-    radius: 10.5,
+    z: -275,
+    entryPosition: { x: 0, z: -275, rotation: Math.PI },
+    radius: 18,
     description: "La fortaleza monumental de Albor. Sus torres dominan la ciudad y su gran salón alberga el trono, el consejo y las audiencias del reino.",
     hint: "Presioná E para entrar al castillo. Al salir volverás a su puerta."
   });
 
-  const courtyard = addMesh(world, new THREE.BoxGeometry(62, 0.14, 20), mats.pathDark, { x: 0, y: -0.035, z: -61 });
+  const courtyard = addMesh(world, new THREE.BoxGeometry(186, 0.14, 60), mats.pathDark, { x: 0, y: -0.035, z: CASTLE_CENTER_Z + 153 });
   courtyard.castShadow = false;
 }
 function addWallsAndGate() {
   const wallMaterial = mats.stone;
-  const wallHeight = 4.8;
+  const wallHeight = 20;
   const wallY = wallHeight / 2;
-  const edge = 300;
+  const edge = KINGDOM_EDGE;
   const span = edge * 2;
+  const wallThickness = 18;
+  const gateHalfWidth = 100;
 
   function wall(x, z, width, depth) {
     addMesh(world, new THREE.BoxGeometry(width, wallHeight, depth), wallMaterial, { x, y: wallY, z });
     const horizontal = width >= depth;
-    const count = Math.floor(Math.max(width, depth) / 5.5);
+    const count = Math.floor(Math.max(width, depth) / 55);
     const geometry = horizontal
-      ? new THREE.BoxGeometry(1.15, 0.8, 2.0)
-      : new THREE.BoxGeometry(2.0, 0.8, 1.15);
+      ? new THREE.BoxGeometry(11.5, 8, 20)
+      : new THREE.BoxGeometry(20, 8, 11.5);
     const crenels = new THREE.InstancedMesh(geometry, mats.stoneLight, count + 1);
     const dummy = new THREE.Object3D();
     for (let i = 0; i <= count; i += 1) {
       const t = count === 0 ? 0 : i / count;
       dummy.position.set(
         horizontal ? x - width / 2 + width * t : x,
-        wallHeight + 0.25,
+        wallHeight + 2,
         horizontal ? z : z - depth / 2 + depth * t
       );
       dummy.updateMatrix();
@@ -676,25 +736,25 @@ function addWallsAndGate() {
     world.add(crenels);
   }
 
-  wall(0, -edge, span, 1.8);
-  wall(-edge, 0, 1.8, span);
-  wall(edge, 0, 1.8, span);
-  wall(-(edge + 10) / 2, edge, edge - 10, 1.8);
-  wall((edge + 10) / 2, edge, edge - 10, 1.8);
+  wall(0, -edge, span, wallThickness);
+  wall(-edge, 0, wallThickness, span);
+  wall(edge, 0, wallThickness, span);
+  wall(-(edge + gateHalfWidth) / 2, edge, edge - gateHalfWidth, wallThickness);
+  wall((edge + gateHalfWidth) / 2, edge, edge - gateHalfWidth, wallThickness);
 
-  for (const x of [-8, 8]) {
-    addMesh(world, new THREE.BoxGeometry(5.5, 16, 5.5), mats.stone, { x, y: 8, z: edge });
-    addMesh(world, new THREE.ConeGeometry(4.0, 5.5, 4), mats.roof, { x, y: 18.5, z: edge }, { y: Math.PI / 4 });
+  for (const x of [-80, 80]) {
+    addMesh(world, new THREE.BoxGeometry(55, 160, 55), mats.stone, { x, y: 80, z: edge });
+    addMesh(world, new THREE.ConeGeometry(40, 55, 4), mats.roof, { x, y: 187.5, z: edge }, { y: Math.PI / 4 });
   }
-  const gateTop = addMesh(world, new THREE.BoxGeometry(18, 3.0, 5.5), mats.stone, { x: 0, y: 15, z: edge });
+  const gateTop = addMesh(world, new THREE.BoxGeometry(180, 30, 55), mats.stone, { x: 0, y: 155, z: edge });
   gateTop.castShadow = true;
 
   colliders.push(
-    { minX: -301, maxX: -299, minZ: -301, maxZ: 301 },
-    { minX: 299, maxX: 301, minZ: -301, maxZ: 301 },
-    { minX: -301, maxX: 301, minZ: -301, maxZ: -299 },
-    { minX: -301, maxX: -10.8, minZ: 299, maxZ: 301 },
-    { minX: 10.8, maxX: 301, minZ: 299, maxZ: 301 }
+    { minX: -3010, maxX: -2990, minZ: -3010, maxZ: 3010 },
+    { minX: 2990, maxX: 3010, minZ: -3010, maxZ: 3010 },
+    { minX: -3010, maxX: 3010, minZ: -3010, maxZ: -2990 },
+    { minX: -3010, maxX: -gateHalfWidth, minZ: 2990, maxZ: 3010 },
+    { minX: gateHalfWidth, maxX: 3010, minZ: 2990, maxZ: 3010 }
   );
 }
 
@@ -920,7 +980,7 @@ function addTreeAltar() {
 
 function addGrandCathedral() {
   const cathedral = new THREE.Group();
-  cathedral.position.set(0, terrainHeight(0, 220), 220);
+  cathedral.position.set(0, terrainHeight(0, CATHEDRAL_CENTER_Z), CATHEDRAL_CENTER_Z);
   world.add(cathedral);
 
   const paleStone = material("#d7ded8", 0.92);
@@ -1007,30 +1067,29 @@ function addGrandCathedral() {
   }
   addMesh(cathedral, new THREE.BoxGeometry(88, 0.24, 34), mats.pathDark, { x: 0, y: 0.15, z: -76 });
 
-  addCollider(0, 220, 104, 116, 2.5);
+  cathedral.scale.setScalar(3);
+  addCollider(0, CATHEDRAL_CENTER_Z, 378, 396, 7.5);
   interactables.push({
     id: "grand-cathedral",
     interiorKey: "grand-cathedral",
     action: "enter",
     name: "Gran Catedral de Albor",
     x: 0,
-    z: 151,
-    entryPosition: { x: 0, z: 151, rotation: 0 },
-    radius: 14,
+    z: 468,
+    entryPosition: { x: 0, z: 468, rotation: 0 },
+    radius: 22,
     description: "La Gran Catedral domina el horizonte del reino. Sus torres gemelas, vitrales y nave monumental son el corazón espiritual de Albor.",
     hint: "Presioná E para entrar. Al salir volverás a la escalinata de la catedral."
   });
 }
 
 function addCeremonialBoulevard() {
+  // Dos avenidas flanquean el árbol sagrado y unen ambas entradas monumentales.
   for (const side of [-1, 1]) {
-    addRoadStrip(side * 20, -72, side * 20, 142, 10);
+    addRoadStrip(side * 78, -275, side * 78, 468, 14, false);
   }
-  addRoadStrip(-20, -72, 20, -72, 18);
-  addRoadStrip(-20, 142, 20, 142, 18);
-  addRoadStrip(-20, 142, 0, 154, 12);
-  addRoadStrip(20, 142, 0, 154, 12);
-  addRoadStrip(0, 154, 0, 178, 26);
+  addRoadStrip(-78, -275, 78, -275, 22, false);
+  addRoadStrip(-78, 468, 78, 468, 22, false);
 }
 
 function addGiantTree() {
@@ -1265,8 +1324,10 @@ function loadRandomVillagerModels() {
 }
 
 function addVillager(x, z, color, name, message) {
+  const villagerX = x * SETTLEMENT_SPREAD;
+  const villagerZ = z * SETTLEMENT_SPREAD;
   const group = new THREE.Group();
-  group.position.set(x, 0, z);
+  group.position.set(villagerX, 0, villagerZ);
   world.add(group);
 
   const fallbackVisual = new THREE.Group();
@@ -1295,11 +1356,11 @@ function addVillager(x, z, color, name, message) {
   addMesh(fallbackVisual, new THREE.SphereGeometry(0.14, 7, 6), skinMat, { x: -0.42, y: 0.72, z: 0.02 });
   addMesh(fallbackVisual, new THREE.SphereGeometry(0.14, 7, 6), skinMat, { x: 0.42, y: 0.72, z: 0.02 });
 
-  group.position.y = terrainHeight(x, z);
+  group.position.y = terrainHeight(villagerX, villagerZ);
   villagers.push({
     group,
     fallbackVisual,
-    home: new THREE.Vector3(x, terrainHeight(x, z), z),
+    home: new THREE.Vector3(villagerX, terrainHeight(villagerX, villagerZ), villagerZ),
     phase: Math.random() * Math.PI * 2,
     radius: 1.1 + Math.random() * 1.4,
     animationMixer: null,
@@ -1308,8 +1369,8 @@ function addVillager(x, z, color, name, message) {
 
   interactables.push({
     name,
-    x,
-    z: z + 1.2,
+    x: villagerX,
+    z: villagerZ + 1.2,
     radius: 2.5,
     description: message,
     hint: "Hablá con el habitante."
@@ -1648,7 +1709,7 @@ function isBlocked(x, z) {
     const origin = activeInterior.origin;
     return x - origin.x < -8.1 || x - origin.x > 8.1 || z < -7.1 || z > 7.1;
   }
-  if (x < -315 || x > 315 || z < -315 || z > 315) return true;
+  if (x < -3150 || x > 3150 || z < -3150 || z > 3150) return true;
   if (isInsideCircularCollider(x, z, 0.55)) return true;
   return colliders.some((box) => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ);
 }
@@ -1768,23 +1829,21 @@ function updateNearby() {
 
   if (activeInterior) {
     locationName.textContent = "Interior: " + activeInterior.name;
-  } else if (Math.hypot(player.position.x, player.position.z - 220) < 105) {
+  } else if (Math.hypot(player.position.x, player.position.z - CATHEDRAL_CENTER_Z) < 230) {
     locationName.textContent = "Gran Catedral de Albor";
-  } else if (Math.hypot(player.position.x, player.position.z + 112) < 85) {
+  } else if (Math.hypot(player.position.x, player.position.z - CASTLE_CENTER_Z) < 180) {
     locationName.textContent = "Castillo real";
-  } else if (Math.hypot(player.position.x, player.position.z - 4) < 22) {
+  } else if (Math.hypot(player.position.x, player.position.z - 4) < 48) {
     locationName.textContent = "Plaza del reino";
-  } else if (player.position.z < -42 && Math.abs(player.position.x) < 48) {
-    locationName.textContent = "Distrito norte";
-  } else if (player.position.z < -15 && Math.abs(player.position.x) < 14) {
-    locationName.textContent = "Distrito del castillo";
-  } else if (Math.abs(player.position.x - 192) < 26) {
+  } else if (Math.abs(player.position.x - 1920) < 260) {
     locationName.textContent = "Ribera del Este";
-  } else if (Math.abs(player.position.x) > 110 || Math.abs(player.position.z) > 115) {
+  } else if (Math.abs(player.position.x) > 500 || Math.abs(player.position.z) > 500) {
     locationName.textContent = "Tierras exteriores";
-  } else if (player.position.z > 38) {
+  } else if (player.position.z < -170) {
+    locationName.textContent = "Distrito norte";
+  } else if (player.position.z > 170) {
     locationName.textContent = "Distrito sur";
-  } else if (Math.abs(player.position.x) > 40) {
+  } else if (Math.abs(player.position.x) > 150) {
     locationName.textContent = "Barrios residenciales";
   } else {
     locationName.textContent = "Calles de Albor";

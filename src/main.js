@@ -62,7 +62,7 @@ scene.add(world);
 
 const player = new THREE.Group();
 world.add(player);
-player.position.set(-15, 0, 23);
+player.position.set(-24, 0, -8);
 
 let kingModel = null;
 let mixer = null;
@@ -418,7 +418,7 @@ function addGround() {
   terrainMesh.frustumCulled = true;
   world.add(terrainMesh);
 
-  const patch = addMesh(world, new THREE.CircleGeometry(25, 40), mats.grassLight, { x: 0, y: -0.045, z: 5 }, { x: -Math.PI / 2 });
+  const patch = addMesh(world, new THREE.CircleGeometry(25, 40), mats.grass, { x: 0, y: -0.045, z: 5 }, { x: -Math.PI / 2 });
   patch.scale.set(1.2, 0.82, 1);
 }
 
@@ -1352,7 +1352,7 @@ function addGiantTree() {
     const angle = random() * Math.PI * 2;
     const radial = Math.cbrt(random()) * 0.98;
     const horizontal = Math.sqrt(1 - vertical * vertical) * radial;
-    dummy.position.set(Math.cos(angle) * horizontal * 11.4, 21.8 + vertical * radial * 9.1, Math.sin(angle) * horizontal * 9.25);
+    dummy.position.set(Math.cos(angle) * horizontal * 11.4, 25.8 + vertical * radial * 9.1, Math.sin(angle) * horizontal * 9.25);
     const size = 1.45 + random() * 1.1;
     dummy.scale.set(size * (0.9 + random() * 0.28), size * 0.82, size * (0.88 + random() * 0.26));
     dummy.rotation.set(random() * Math.PI, random() * Math.PI * 2, random() * Math.PI);
@@ -1380,7 +1380,7 @@ function addGiantTree() {
     const horizontal = Math.sqrt(1 - vertical * vertical) * radial;
     const dx = Math.cos(angle) * horizontal;
     const dz = Math.sin(angle) * horizontal;
-    dummy.position.set(dx * 11.55, 21.8 + vertical * 9.15 * radial, dz * 9.45);
+    dummy.position.set(dx * 11.55, 25.8 + vertical * 9.15 * radial, dz * 9.45);
     normal.set(dx / 11.55, vertical / 9.15, dz / 9.45).normalize();
     dummy.quaternion.setFromUnitVectors(forward, normal);
     roll.setFromAxisAngle(normal, random() * Math.PI * 2);
@@ -2470,8 +2470,8 @@ async function start() {
   addEnvironment();
   buildInteractableBuckets();
   loadRandomVillagerModels();
-  camera.position.set(-15, 6.2, 39);
-  camera.lookAt(-15, 2, 23);
+  camera.position.set(-24, 6.2, 8);
+  camera.lookAt(-24, 2, -8);
 
   await loadKing();
   loadingProgress.style.width = "100%";

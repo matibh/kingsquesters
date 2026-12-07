@@ -2388,13 +2388,16 @@ function addWinterholdEnvironment() {
   ];
   for (const b of winterHomes) addRiftenBuilding(batch, b);
 
-  // Vertical gorge walls expose the water far below the bridge deck.
-  for (let z = -585; z <= -344; z += 24) {
-    const rise = 31 + (Math.sin(z * 0.035) + 1) * 4.5;
-    batch.box(-48, 1.5, z, 12, rise, 25, darkRock, "#626d70", 0, 0.05);
-    batch.box(82, 4.5, z, 12, rise + 7, 25, darkRock, "#727b7d", 0, -0.04);
-    batch.box(-48, 1.5 + rise * 0.5, z - 1, 13.5, 1.2, 25.5, snowStone, "#aeb8b9");
-    batch.box(82, 4.5 + (rise + 7) * 0.5, z - 1, 13.5, 1.2, 25.5, snowStone, "#c0c9c8");
+  // Gorge walls flank the bridge instead of sealing its two entrances.
+  for (let x = -48; x <= 88; x += 24) {
+    for (const side of [-1, 1]) {
+      const z = bridgeZ + side * 13.5;
+      const top = terrainHeight(x, z) + (side > 0 ? 5 : 1);
+      const height = top + 18;
+      batch.box(x, (top - 18) * 0.5, z, 25, height, 13.0, darkRock, side > 0 ? "#727b7d" : "#626d70", 0, side * 0.025);
+      batch.box(x, top + 0.35, z, 25.5, 1.1, 13.5, snowStone, "#b8c2c1");
+      addCollider(x, z, 25.5, 13.5, 0.1);
+    }
   }
   // Rocky gap and a long stone bridge from the ruined town to the College.
   const bridgeStart = -34, bridgeEnd = 78, bridgeZ = -455;
@@ -2490,7 +2493,7 @@ function addWinterholdEnvironment() {
 function addNordicRoadNetwork() {
   const batch = createRiftenBatch();
   const paths = [
-    [[0, -211], [48, -255], [145, -285], [230, -265], [245, -190], [245, 100], [315, 230], [430, 232]],
+    [[0, -211], [48, -255], [145, -285], [230, -265], [245, -190], [245, 100], [315, 230], [430, 232], [430, 182]],
     [[-12, -220], [-80, -260], [-112, -318], [-155, -345]],
     [[-155, -345], [-155, -370], [-150, -390]],
     [[-150, -390], [-125, -413], [-85, -435], [-34, -455]]

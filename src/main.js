@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { clone as cloneSkinnedModel } from "three/addons/utils/SkeletonUtils.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import kingModelUrl from "../models/king-animations.glb?url";
 import "./style.css";
 
@@ -23,7 +24,7 @@ scene.fog = new THREE.Fog("#9fd8f6", 2400, 6200);
 
 const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 9000);
 const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: "high-performance" });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -133,6 +134,49 @@ function addMesh(parent, geometry, mat, position, rotation) {
   return mesh;
 }
 
+function mergeStaticMeshes(group) {
+  const buckets = new Map();
+  for (const child of [...group.children]) {
+    if (!child.isMesh || child.isSkinnedMesh || child.isInstancedMesh || Array.isArray(child.material)) continue;
+    child.updateMatrix();
+    const materialKey = child.material.uuid;
+    if (!buckets.has(materialKey)) buckets.set(materialKey, { material: child.material, meshes: [], geometries: [] });
+    const bucket = buckets.get(materialKey);
+    const geometry = child.geometry.clone();
+    geometry.applyMatrix4(child.matrix);
+    bucket.meshes.push(child);
+    bucket.geometries.push(geometry);
+  }
+
+  for (const bucket of buckets.values()) {
+    if (bucket.meshes.length < 2) {
+      bucket.geometries.forEach((geometry) => geometry.dispose());
+      continue;
+    }
+
+    let merged = null;
+    try {
+      merged = mergeGeometries(bucket.geometries, false);
+    } catch (error) {
+      console.warn("No se pudieron combinar algunas piezas estáticas:", error);
+    }
+    bucket.geometries.forEach((geometry) => geometry.dispose());
+    if (!merged) continue;
+
+    merged.computeBoundingSphere();
+    const combinedMesh = new THREE.Mesh(merged, bucket.material);
+    combinedMesh.castShadow = false;
+    combinedMesh.receiveShadow = false;
+    combinedMesh.frustumCulled = true;
+    group.add(combinedMesh);
+
+    bucket.meshes.forEach((mesh) => {
+      group.remove(mesh);
+      mesh.geometry.dispose();
+    });
+  }
+}
+
 function addCollider(x, z, width, depth, padding = 0.65) {
   colliders.push({
     minX: x - width / 2 - padding,
@@ -184,7 +228,7 @@ function terrainHeight(x, z) {
 
 function addGround() {
   const size = KINGDOM_SIZE;
-  const segments = 480;
+  const segments = 320;
   const half = size / 2;
   const positions = [];
   const colors = [];
@@ -454,6 +498,7 @@ function addTree(x, z, scale = 1, variant = 0) {
     crown.rotation.y = variant * 0.31;
     addMesh(group, new THREE.ConeGeometry(1.05, 2.0, 7), mats.leafLight, { x: 0.12, y: 3.45, z: 0.04 });
   }
+  mergeStaticMeshes(group);
   return group;
 }
 
@@ -467,6 +512,7 @@ function addLantern(x, z) {
   addMesh(group, new THREE.BoxGeometry(0.48, 0.52, 0.48), mats.iron, { x: 0, y: 2.6, z: 0 });
   addMesh(group, new THREE.BoxGeometry(0.28, 0.32, 0.28), new THREE.MeshStandardMaterial({ color: "#ffe4a1", emissive: "#d99a37", emissiveIntensity: 0.65 }), { x: 0, y: 2.6, z: 0 });
   addMesh(group, new THREE.ConeGeometry(0.38, 0.3, 4), mats.wood, { x: 0, y: 3.02, z: 0 });
+  mergeStaticMeshes(group);
 }
 
 function createBuildingSign(label) {
@@ -557,6 +603,8 @@ function addHouse(name, x, z, color, roofColor, width = 7, depth = 6, height = 4
     addMesh(group, new THREE.BoxGeometry(1.1, 1.0, 0.12), mats.wood, { x: -width * 0.3, y: 0.95, z: frontZ + 0.2 });
     addMesh(group, new THREE.BoxGeometry(1.1, 1.0, 0.12), mats.wood, { x: width * 0.3, y: 0.95, z: frontZ + 0.2 });
   }
+
+  mergeStaticMeshes(group);
 
   const buildingId = "house-" + (++buildingSerial);
   const entryPosition = { x: houseX, z: houseZ + depth / 2 + 3.1, rotation: Math.PI };
@@ -686,6 +734,7 @@ function addCastle() {
     });
   }
 
+  mergeStaticMeshes(castle);
   castle.scale.setScalar(8.4);
   addCollider(0, CASTLE_CENTER_Z, 258, 228, 3.0);
   interactables.push({
@@ -1067,6 +1116,7 @@ function addGrandCathedral() {
   }
   addMesh(cathedral, new THREE.BoxGeometry(88, 0.24, 34), mats.pathDark, { x: 0, y: 0.15, z: -76 });
 
+  mergeStaticMeshes(cathedral);
   cathedral.scale.setScalar(3);
   addCollider(0, CATHEDRAL_CENTER_Z, 378, 396, 7.5);
   interactables.push({
@@ -1314,13 +1364,20 @@ function loadRandomVillagerModels() {
     return;
   }
 
-  // Una baraja sin repetición: con los 100 GLB actuales cada aldeano recibe
-  // una variante distinta. Solo se vuelve a mezclar cuando se agotan.
+  // Una baraja sin repetición: cada aldeano conserva una variante distinta.
+  // Cuatro cargas en paralelo evitan un pico grande de CPU, memoria y decodificación.
   const assignment = shuffleNpcAssets(villagers);
-  assignment.forEach((villager) => {
-    const asset = nextNpcModelAsset();
-    if (asset) void loadNpcModel(villager, asset);
+  const jobs = assignment.map((villager) => ({ villager, asset: nextNpcModelAsset() }))
+    .filter((job) => job.asset);
+  let cursor = 0;
+  const workerCount = Math.min(4, jobs.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (cursor < jobs.length) {
+      const job = jobs[cursor++];
+      await loadNpcModel(job.villager, job.asset);
+    }
   });
+  void Promise.all(workers);
 }
 
 function addVillager(x, z, color, name, message) {
@@ -1362,7 +1419,7 @@ function addVillager(x, z, color, name, message) {
     fallbackVisual,
     home: new THREE.Vector3(villagerX, terrainHeight(villagerX, villagerZ), villagerZ),
     phase: Math.random() * Math.PI * 2,
-    radius: 1.1 + Math.random() * 1.4,
+    radius: 3.6 + Math.random() * 2.2,
     animationMixer: null,
     modelPath: null
   });
@@ -1758,13 +1815,19 @@ function updatePlayer(delta) {
   if (mixer) mixer.update(delta);
 }
 
+function isVillagerPositionBlocked(x, z) {
+  if (x < -KINGDOM_EDGE + 25 || x > KINGDOM_EDGE - 25 || z < -KINGDOM_EDGE + 25 || z > KINGDOM_EDGE - 25) return true;
+  if (isInsideCircularCollider(x, z, 0.6)) return true;
+  return colliders.some((box) => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ);
+}
+
 function updateVillagers(delta) {
   villagers.forEach((villager) => {
     villager.phase += delta * 0.35;
     const nextX = villager.home.x + Math.sin(villager.phase) * villager.radius;
     const nextZ = villager.home.z + Math.cos(villager.phase * 0.7) * villager.radius * 0.55;
 
-    if (!isInsideCircularCollider(nextX, nextZ, 0.55)) {
+    if (!isVillagerPositionBlocked(nextX, nextZ)) {
       villager.group.position.x = nextX;
       villager.group.position.y = terrainHeight(nextX, nextZ);
       villager.group.position.z = nextZ;
@@ -1775,7 +1838,9 @@ function updateVillagers(delta) {
     if (Math.abs(directionX) + Math.abs(directionZ) > 0.001) {
       villager.group.rotation.y = Math.atan2(directionX, directionZ);
     }
-    villager.animationMixer?.update(delta);
+    if (Math.hypot(villager.group.position.x - camera.position.x, villager.group.position.z - camera.position.z) < 1100) {
+      villager.animationMixer?.update(delta);
+    }
   });
 }
 
@@ -1925,7 +1990,7 @@ function onResize() {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
 }
 
 function animate() {

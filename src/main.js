@@ -2202,9 +2202,10 @@ function isBlocked(x, z) {
     const origin = activeInterior.origin;
     return x - origin.x < -8.1 || x - origin.x > 8.1 || z < -7.1 || z > 7.1;
   }
-  if (x < -3150 || x > 3150 || z < -3150 || z > 3150) return true;
+  if (x < -KINGDOM_EDGE + 4 || x > KINGDOM_EDGE - 4 || z < -KINGDOM_EDGE + 4 || z > KINGDOM_EDGE - 4) return true;
   if (isInsideCircularCollider(x, z, 0.55)) return true;
-  return colliders.some((box) => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ);
+  const nearby = colliderBuckets.get(colliderCellKey(x, z)) || [];
+  return nearby.some((box) => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ);
 }
 
 function updatePlayer(delta) {
@@ -2283,7 +2284,7 @@ function updateVillagers(delta) {
       const directionZ = targetZ - currentZ;
       villager.group.rotation.y = Math.atan2(directionX, directionZ);
     }
-    if (Math.hypot(villager.group.position.x - camera.position.x, villager.group.position.z - camera.position.z) < 1100) {
+    if (Math.hypot(villager.group.position.x - camera.position.x, villager.group.position.z - camera.position.z) < 420) {
       villager.animationMixer?.update(delta);
     }
   });
@@ -2368,21 +2369,21 @@ function updateNearby() {
 
   if (activeInterior) {
     locationName.textContent = "Interior: " + activeInterior.name;
-  } else if (Math.hypot(player.position.x, player.position.z - CATHEDRAL_CENTER_Z) < 230) {
+  } else if (Math.hypot(player.position.x - CATHEDRAL_CENTER_X, player.position.z - CATHEDRAL_CENTER_Z) < 165) {
     locationName.textContent = "Gran Catedral de Albor";
-  } else if (Math.hypot(player.position.x, player.position.z - CASTLE_CENTER_Z) < 180) {
+  } else if (Math.hypot(player.position.x - CASTLE_CENTER_X, player.position.z - CASTLE_CENTER_Z) < 125) {
     locationName.textContent = "Castillo real";
   } else if (Math.hypot(player.position.x, player.position.z - 4) < 48) {
     locationName.textContent = "Plaza del reino";
-  } else if (Math.abs(player.position.x - 1920) < 260) {
+  } else if (Math.abs(player.position.x - 192) < 24) {
     locationName.textContent = "Ribera del Este";
-  } else if (Math.abs(player.position.x) > 500 || Math.abs(player.position.z) > 500) {
+  } else if (Math.abs(player.position.x) > 245 || Math.abs(player.position.z) > 245) {
     locationName.textContent = "Tierras exteriores";
-  } else if (player.position.z < -170) {
+  } else if (player.position.z < -90) {
     locationName.textContent = "Distrito norte";
-  } else if (player.position.z > 170) {
+  } else if (player.position.z > 90) {
     locationName.textContent = "Distrito sur";
-  } else if (Math.abs(player.position.x) > 150) {
+  } else if (Math.abs(player.position.x) > 85) {
     locationName.textContent = "Barrios residenciales";
   } else {
     locationName.textContent = "Calles de Albor";
@@ -2477,7 +2478,7 @@ function animate() {
   updateNearby();
   updateVillagers(delta);
   cityVisibilityTimer += delta;
-  if (cityVisibilityTimer > 0.45) {
+  if (cityVisibilityTimer > 0.35) {
     updateCityNeighborhoodVisibility();
     cityVisibilityTimer = 0;
   }

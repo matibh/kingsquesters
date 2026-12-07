@@ -20,9 +20,9 @@ const toastElement = document.querySelector("#toast");
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#aab9b8");
-scene.fog = new THREE.Fog("#aab9b8", 245, 590);
+scene.fog = new THREE.Fog("#aab9b8", 660, 1510);
 
-const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 950);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 1900);
 const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -40,8 +40,8 @@ const villagers = [];
 const keys = new Set();
 let buildingSerial = 0;
 
-const KINGDOM_SIZE = 640;
-const KINGDOM_EDGE = 300;
+const KINGDOM_SIZE = 1400;
+const KINGDOM_EDGE = 650;
 const SETTLEMENT_SPREAD = 3.8;
 const CASTLE_CENTER_X = -160;
 const CASTLE_CENTER_Z = -150;
@@ -351,12 +351,19 @@ function worldWalkHeight(x, z) {
   if (x >= -126 && x <= -56 && [-145, -78, -10, 58, 116].some((walkZ) => Math.abs(z - walkZ) < 1.9)) return 0.20;
   if (x >= -64 && x <= -58 && z >= -162 && z <= 136) return 0.20;
   if (x >= -41 && x <= -11 && [-110, -5, 100].some((bridgeZ) => Math.abs(z - bridgeZ) < 3.15)) return 0.24;
+  if (x >= -34 && x <= 78 && Math.abs(z + 455) < 4.2) {
+    const t = THREE.MathUtils.clamp((x + 34) / 112, 0, 1);
+    return THREE.MathUtils.lerp(16, 23, t);
+  }
   return terrainHeight(x, z);
 }
-
 function terrainHeight(x, z) {
-  const cityRadius = Math.max(Math.abs(x), Math.abs(z));
-  const cityBlend = 1 - smoothTerrainStep(178, 258, cityRadius);
+  const riftenBlend = 1 - smoothTerrainStep(178, 258, Math.hypot(x, z));
+  const whiterunBlend = 1 - smoothTerrainStep(150, 235, Math.hypot(x - 430, z - 25));
+  const winterTownBlend = 1 - smoothTerrainStep(118, 178, Math.hypot(x + 150, z + 440));
+  const winterCollegeBlend = 1 - smoothTerrainStep(62, 112, Math.hypot(x - 112, z + 455));
+  const cityBlend = Math.max(riftenBlend, whiterunBlend, winterTownBlend, winterCollegeBlend);
+
   const lowRoll =
     Math.sin(x * 0.024 + z * 0.018) * 0.42 +
     Math.cos(z * 0.031 - x * 0.017) * 0.28;
@@ -365,12 +372,24 @@ function terrainHeight(x, z) {
     Math.cos(z * 0.021 - x * 0.012) * 6.0 +
     Math.sin(x * 0.038) * Math.cos(z * 0.029) * 3.0;
   const ridgeLine = Math.pow(Math.max(0, Math.sin(x * 0.012 + z * 0.018)), 2) * 9.0;
+
+  // Carrera Blanca asciende en tres terrazas: Llanura, Viento y Nube.
+  const plainsToWind = 11 * (1 - smoothTerrainStep(20, 60, z));
+  const windToCloud = 12 * (1 - smoothTerrainStep(-65, -25, z));
+  const whiterunElevation = (plainsToWind + windToCloud) * whiterunBlend;
+
+  // Hibernalia ocupa dos mesetas rocosas separadas por una garganta marina.
+  const winterholdElevation = 16 * winterTownBlend + 23 * winterCollegeBlend;
+  const winterRidge = Math.pow(Math.max(0, Math.sin((x + 120) * 0.03 + (z + 470) * 0.018)), 2) * 2.8;
   const westShore = smoothTerrainStep(148, 222, -x);
-  return lowRoll * cityBlend + (ridge + ridgeLine) * (1 - cityBlend) - westShore * 3.2;
+
+  return (lowRoll + ridge + ridgeLine) * (1 - cityBlend) +
+    whiterunElevation + winterholdElevation + winterRidge * Math.max(winterTownBlend, winterCollegeBlend) -
+    westShore * 3.2 * (1 - cityBlend);
 }
 function addGround() {
   const size = KINGDOM_SIZE;
-  const segments = 196;
+  const segments = 256;
   const half = size / 2;
   const positions = [];
   const colors = [];
@@ -1990,7 +2009,7 @@ function addRiftenBuilding(batch, data) {
   const timber = stone ? mats.stone : mats.wood;
   const timberLight = stone ? mats.stoneLight : mats.woodLight;
   const wallTint = stone ? "#b4b5a9" : (data.wallTint || "#8b6748");
-  const baseY = waterside ? 0.22 : terrainHeight(x, z);
+  const baseY = data.baseY ?? (waterside ? 0.22 : terrainHeight(x, z));
   const wallH = height;
   const roofRise = keep ? 4.8 : (height > 8 ? 4.0 : 3.25);
   const roofAngle = Math.atan2(roofRise, width * 0.5);
@@ -2158,6 +2177,324 @@ function addRiftenBridge(batch, z) {
     batch.box(x, -0.4, z, 1.1, 2.7, 1.1, mats.wood, "#443426");
   }
 
+}
+
+function addWhiterunEnvironment() {
+  const batch = createRiftenBatch();
+  const details = new THREE.Group();
+  const wall = mats.stone;
+  const wallLight = mats.stoneLight;
+
+  // Defensive ring around three terraces; the southern gate remains open.
+  for (const [x, z, w, d] of [
+    [280, 32, 5, 330], [580, 32, 5, 330], [430, -132, 305, 5],
+    [330, 195, 105, 5], [530, 195, 105, 5]
+  ]) {
+    batch.box(x, terrainHeight(x, z) + 4.1, z, w, 8.2, d, wall, "#77776c");
+    addCollider(x, z, w, d, 0.6);
+  }
+  for (const x of [378, 482]) {
+    batch.box(x, 6.0, 195, 12, 12, 12, wallLight, "#9a988a");
+    batch.box(x, 12.8, 195, 13.5, 1.0, 13.5, wall, "#5f625c");
+    batch.box(x, 16.2, 195, 8.0, 6.0, 8.0, mats.roof, "#554f45");
+  }
+  batch.box(430, 9.4, 195, 92, 1.2, 8, wall, "#64675f");
+  for (const x of [286, 574]) {
+    for (let z = -118; z <= 180; z += 18) batch.box(x, 8.7, z, 1.2, 1.1, 2.0, wallLight, "#a39e8d");
+  }
+
+  // Broad cobbled lanes, stairs and retaining walls tie the three levels together.
+  const road = (x1, z1, x2, z2, width, y = 0.12) => {
+    const dx = x2 - x1, dz = z2 - z1;
+    const length = Math.hypot(dx, dz);
+    batch.box((x1 + x2) / 2, y, (z1 + z2) / 2, width, 0.24, length, mats.path, "#8a806b", Math.atan2(dx, dz));
+  };
+  road(430, 182, 430, -110, 8.2, 0.3);
+  road(315, 130, 540, 130, 5.2, 0.25);
+  road(322, 28, 542, 28, 5.0, terrainHeight(430, 28) + 0.15);
+  road(350, -80, 510, -80, 5.4, terrainHeight(430, -80) + 0.15);
+
+  for (let i = 0; i < 14; i += 1) {
+    const y = 2.0 + i * 1.15;
+    const z = 78 - i * 8.0;
+    batch.box(430, y, z, 9.2, 0.3, 1.25, i % 2 ? mats.stoneLight : mats.stone, "#8d8b7c");
+  }
+  for (const side of [-1, 1]) {
+    batch.box(430 + side * 7.0, 8.0, -5, 2.2, 16, 104, wall, "#73756d");
+  }
+
+  // Plains District: gate, market square, smith, inn, merchants and Breezehome.
+  const plaza = new THREE.Mesh(new THREE.CircleGeometry(19, 28), new THREE.MeshStandardMaterial({ color: "#958a73", roughness: 1 }));
+  plaza.rotation.x = -Math.PI / 2;
+  plaza.position.set(430, terrainHeight(430, 128) + 0.22, 128);
+  details.add(plaza);
+
+  const stalls = [[395, 129], [422, 105], [454, 129], [481, 105]];
+  for (const [x, z] of stalls) {
+    for (const dx of [-2.0, 2.0]) for (const dz of [-1.8, 1.8]) {
+      batch.box(x + dx, terrainHeight(x, z) + 2.5, z + dz, 0.25, 5.0, 0.25, mats.woodLight, "#67482f");
+    }
+    batch.box(x, terrainHeight(x, z) + 4.8, z, 5.2, 0.34, 5.0, mats.roof, "#57554c");
+    batch.box(x, terrainHeight(x, z) + 1.25, z + 2.0, 5.0, 1.1, 0.7, mats.wood, "#725133");
+  }
+  for (let i = 0; i < 8; i += 1) {
+    const angle = i * Math.PI / 4;
+    batch.cylinder(430 + Math.cos(angle) * 20, terrainHeight(430, 128) + 0.45, 128 + Math.sin(angle) * 20, 0.14, 0.9, 0.14, mats.iron, "#67645a");
+  }
+
+  const plains = [
+    { name: "Warmaiden's — Herrería", x: 348, z: 148, width: 18, depth: 15, height: 7.0, wallTint: "#8b6d4b" },
+    { name: "Breezehome", x: 510, z: 145, width: 15, depth: 13, height: 6.0, wallTint: "#96734f" },
+    { name: "La Yegua Abanderada", x: 520, z: 91, width: 21, depth: 18, height: 8.6, wallTint: "#77563d" },
+    { name: "Comercios de la Llanura", x: 350, z: 91, width: 17, depth: 14, height: 7.0, wallTint: "#99744d" },
+    { name: "Caldero de Arcadia", x: 390, z: 72, width: 13, depth: 12, height: 6.0, wallTint: "#8b7152" },
+    { name: "Cazador Ebrio", x: 475, z: 65, width: 15, depth: 13, height: 6.4, wallTint: "#7d6046" }
+  ];
+  for (const b of plains) addRiftenBuilding(batch, b);
+
+  // Wind District: Gildergreen, Temple of Kynareth, Jorrvaskr and clan houses.
+  const wind = [
+    { name: "Templo de Kynareth", x: 390, z: 2, width: 25, depth: 19, height: 9.0, stone: true },
+    { name: "Jorrvaskr — Salón de los Compañeros", x: 488, z: 8, width: 28, depth: 19, height: 8.0, wallTint: "#765337" },
+    { name: "Casa de los Manto Gris", x: 350, z: -22, width: 16, depth: 14, height: 6.8 },
+    { name: "Casa de los Clan Batalla Nacida", x: 530, z: -25, width: 17, depth: 14, height: 7.0 },
+    { name: "Salón de los Muertos", x: 348, z: 30, width: 15, depth: 17, height: 6.5, stone: true },
+    { name: "Casa de Heimskr", x: 520, z: 37, width: 12, depth: 11, height: 5.8 }
+  ];
+  for (const b of wind) addRiftenBuilding(batch, b);
+
+  // Ancient Gildergreen and pool, deliberately kept separate from the player path.
+  const treeTrunk = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 2.0, 13, 9), mats.woodLight);
+  treeTrunk.position.set(430, terrainHeight(430, 2) + 7.0, 2);
+  details.add(treeTrunk);
+  const crown = new THREE.InstancedMesh(
+    new THREE.IcosahedronGeometry(1.0, 1),
+    new THREE.MeshStandardMaterial({ color: "#ffffff", flatShading: true, roughness: 1 }),
+    28
+  );
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < 28; i += 1) {
+    const a = i * 2.399;
+    const radius = 2.5 + (i % 7) * 0.8;
+    dummy.position.set(430 + Math.cos(a) * radius, terrainHeight(430, 2) + 12.0 + (i % 5) * 1.2, 2 + Math.sin(a) * radius);
+    const scale = 2.1 + (i % 3) * 0.6;
+    dummy.scale.set(scale * 1.25, scale, scale);
+    dummy.rotation.set(a * 0.4, a, a * 0.2);
+    dummy.updateMatrix();
+    crown.setMatrixAt(i, dummy.matrix);
+    crown.setColorAt(i, new THREE.Color(["#8caa56", "#a9b76a", "#6e8c45", "#c2b36c"][i % 4]));
+  }
+  crown.instanceMatrix.needsUpdate = true;
+  if (crown.instanceColor) crown.instanceColor.needsUpdate = true;
+  crown.computeBoundingSphere();
+  details.add(crown);
+  const pool = new THREE.Mesh(new THREE.CircleGeometry(8.5, 24), mats.water);
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.set(430, terrainHeight(430, 2) + 0.08, 2);
+  details.add(pool);
+
+  // Skyforge on the rock behind Jorrvaskr; this is a landmark, not a heavy light source.
+  batch.box(500, terrainHeight(500, -34) + 3, -34, 18, 6, 14, wall, "#737970");
+  batch.box(500, terrainHeight(500, -34) + 6.5, -34, 12, 1.0, 10, wallLight, "#b1a58d");
+  batch.cylinder(500, terrainHeight(500, -34) + 8.8, -34, 2.3, 3.8, 2.3, mats.iron, "#555b58");
+
+  // Cloud District and Dragonsreach dominate the uppermost tier.
+  const keepY = terrainHeight(430, -92);
+  batch.box(430, keepY + 0.5, -92, 88, 1, 74, wall, "#686f70");
+  for (const x of [395, 465]) {
+    batch.box(x, keepY + 9, -92, 12, 18, 12, wallLight, "#9a978b");
+    batch.box(x, keepY + 19, -92, 15, 2, 15, wall, "#585c58");
+    batch.box(x, keepY + 24, -92, 10, 8, 10, mats.roof, "#4b4d49");
+  }
+  addRiftenBuilding(batch, {
+    name: "Cuenca del Dragón — Palacio del Jarl", x: 430, z: -93, width: 52, depth: 40,
+    height: 13, stone: true, keep: true, baseY: keepY,
+    description: "El palacio del distrito más alto: salón del trono, consejo del Jarl y vistas a toda Carrera Blanca."
+  });
+
+  // Stone stairways between tiers are visible, broad, and collision-free.
+  for (const [x, z, y, count] of [[430, 78, 1.2, 12], [430, -40, 12.0, 10]]) {
+    for (let i = 0; i < count; i += 1) {
+      const stepZ = z - i * 3.2;
+      const stepY = y + i * (i < 5 ? 0.18 : 0.12);
+      batch.box(x, stepY, stepZ, 10, 0.32, 2.8, wallLight, "#999487");
+    }
+  }
+
+  // Gate and walls are in the same instanced batches as the architecture.
+  batch.flush(details);
+  mergeStaticMeshes(details);
+  world.add(details);
+
+  const people = [
+    [350, 130, "#a46c48", "Adrianne, herrera", "Trabaja junto a la entrada y mantiene la forja encendida."],
+    [432, 119, "#b28a55", "Belethor, mercader", "Compra y vende mercancías de todo Skyrim."],
+    [520, 81, "#8e6848", "Dueña de la posada", "Conoce los rumores que llegan desde los caminos."],
+    [392, 6, "#71844f", "Danica, sacerdotisa", "Cuida el árbol sagrado y atiende a los heridos."],
+    [490, 3, "#62738b", "Eorlund, maestro herrero", "Trabaja el acero nórdico en la Forja del Cielo."],
+    [430, -75, "#b37c4e", "Guardia de Cuenca del Dragón", "Vigila la subida hacia el palacio del Jarl."]
+  ];
+  for (const [x, z, color, name, message] of people) addVillager(x / SETTLEMENT_SPREAD, z / SETTLEMENT_SPREAD, color, name, message);
+}
+
+function addWinterholdEnvironment() {
+  const batch = createRiftenBatch();
+  const cliffs = new THREE.Group();
+  const iceWater = new THREE.MeshStandardMaterial({ color: "#526c78", roughness: 0.24, metalness: 0.08 });
+  const darkRock = mats.stone;
+  const snowStone = mats.stoneLight;
+
+  // Cold northern sea beneath the broken coastline and college island.
+  const sea = new THREE.Mesh(new THREE.PlaneGeometry(440, 370), iceWater);
+  sea.rotation.x = -Math.PI / 2;
+  sea.position.set(-10, -10.5, -477);
+  cliffs.add(sea);
+  const seaFar = new THREE.Mesh(new THREE.PlaneGeometry(900, 420), iceWater);
+  seaFar.rotation.x = -Math.PI / 2;
+  seaFar.position.set(-80, -13.0, -690);
+  cliffs.add(seaFar);
+
+  // The town clings to the high western shelf, with broken stone retaining walls.
+  for (let x = -285; x <= -30; x += 22) {
+    const top = terrainHeight(x, -356);
+    const height = 28 + (Math.sin(x * 0.09) + 1) * 5.5;
+    batch.box(x, top - height * 0.5, -357, 24, height, 9, darkRock, x % 2 ? "#686d6c" : "#858982");
+    batch.box(x, top + 0.35, -351, 20, 1.1, 6.5, snowStone, "#c3c9c5");
+    batch.box(x + 2, top + 1.0, -351, 5, 1.0, 5, snowStone, "#d4d9d5");
+  }
+
+  // Ruined lower quarter: empty foundations and collapsed wall fragments.
+  for (let i = 0; i < 18; i += 1) {
+    const x = -247 + (i % 6) * 37;
+    const z = -386 - Math.floor(i / 6) * 43;
+    const h = 1.2 + (i % 4) * 0.65;
+    batch.box(x, terrainHeight(x, z) + h * 0.5, z, 8 + (i % 3), h, 2.1, darkRock, "#777971", (i % 4) * 0.18);
+  }
+  const winterHomes = [
+    { name: "Posada del Hogar Helado", x: -196, z: -398, width: 18, depth: 15, height: 7.8, wallTint: "#7c6148" },
+    { name: "Casa del Jarl de Hibernalia", x: -93, z: -398, width: 16, depth: 14, height: 7.0, stone: true },
+    { name: "Casa del Barquero", x: -222, z: -474, width: 13, depth: 12, height: 5.8 },
+    { name: "Casa de la Curandera", x: -140, z: -494, width: 14, depth: 12, height: 6.0 },
+    { name: "Almacén de la Costa", x: -73, z: -395, width: 13, depth: 11, height: 5.6 }
+  ];
+  for (const b of winterHomes) addRiftenBuilding(batch, b);
+
+  // Rocky gap and a long stone bridge from the ruined town to the College.
+  const bridgeStart = -34, bridgeEnd = 78, bridgeZ = -455;
+  for (let x = bridgeStart; x <= bridgeEnd; x += 2.0) {
+    const t = (x - bridgeStart) / (bridgeEnd - bridgeStart);
+    const y = THREE.MathUtils.lerp(16, 23, t);
+    batch.box(x, y, bridgeZ, 2.15, 0.55, 8.2, snowStone, x % 4 ? "#aeb7b8" : "#cbd1ce");
+  }
+  for (let side = -1; side <= 1; side += 2) {
+    for (let x = bridgeStart + 2; x <= bridgeEnd - 2; x += 7) {
+      const t = (x - bridgeStart) / (bridgeEnd - bridgeStart);
+      const y = THREE.MathUtils.lerp(16, 23, t);
+      batch.box(x, y + 1.25, bridgeZ + side * 4.1, 0.5, 2.4, 0.5, darkRock, "#777d7e");
+    }
+    for (let x = bridgeStart; x <= bridgeEnd; x += 14) {
+      const t = (x - bridgeStart) / (bridgeEnd - bridgeStart);
+      const y = THREE.MathUtils.lerp(16, 23, t);
+      batch.box(x, y + 2.35, bridgeZ + side * 4.1, 5.3, 0.28, 0.32, snowStone, "#aab6b9");
+    }
+  }
+  for (const x of [-30, 74]) {
+    batch.box(x, 14, bridgeZ, 3.4, 6.0, 9.2, darkRock, "#666d6f");
+  }
+
+  // College gate and circular courtyard.
+  const collegeCourt = new THREE.Mesh(new THREE.CircleGeometry(19, 28), new THREE.MeshStandardMaterial({ color: "#777e7d", roughness: 1 }));
+  collegeCourt.rotation.x = -Math.PI / 2;
+  collegeCourt.position.set(120, terrainHeight(120, -455) + 0.24, -455);
+  cliffs.add(collegeCourt);
+  batch.box(76, 26.0, -455, 5, 13, 12, snowStone, "#989f9d");
+  batch.box(78, 33.0, -455, 9, 1.0, 15, darkRock, "#4e5556");
+  batch.box(78, 37.0, -455, 5.0, 7.0, 5.0, mats.roof, "#4e5556");
+  batch.box(80, 26.0, -455, 2.0, 10, 2.0, mats.plasterGold, "#bd9b53");
+
+  const collegeBuildings = [
+    { name: "Salón de los Elementos", x: 128, z: -491, width: 26, depth: 21, height: 13, stone: true, baseY: 23 },
+    { name: "Salón del Logro", x: 84, z: -423, width: 18, depth: 15, height: 9, stone: true, baseY: 23 },
+    { name: "Salón del Aliento", x: 165, z: -423, width: 18, depth: 15, height: 9, stone: true, baseY: 23 },
+    { name: "Arcanaeum", x: 178, z: -487, width: 17, depth: 15, height: 10, stone: true, baseY: 23 },
+    { name: "Cuartos del Archimago", x: 63, z: -496, width: 16, depth: 14, height: 9, stone: true, baseY: 23 }
+  ];
+  for (const b of collegeBuildings) addRiftenBuilding(batch, b);
+
+  // Tall circular towers distinguish the College from the timber town below.
+  for (const [x, z, radius, height] of [[66, -470, 7, 25], [183, -455, 8, 30], [126, -526, 9, 34]]) {
+    batch.cylinder(x, 23 + height * 0.5, z, radius, height, radius, darkRock, "#777e7d");
+    batch.cylinder(x, 23 + height + 0.5, z, radius + 1.2, 1.0, radius + 1.2, snowStone, "#aeb8b8");
+    batch.cylinder(x, 23 + height + 4.0, z, radius * 0.76, 6.0, radius * 0.76, mats.roof, "#4b5153");
+    batch.box(x, 23 + height * 0.52, z + radius + 0.3, 1.8, 5.0, 0.25, mats.dark, "#202e35");
+  }
+  // College walls and outer cliff rocks, all batched or instanced.
+  batch.box(120, 24.5, -519, 114, 3.0, 2.2, darkRock, "#636b6b");
+  batch.box(120, 24.5, -391, 114, 3.0, 2.2, darkRock, "#636b6b");
+  batch.box(59, 24.5, -455, 2.2, 3.0, 132, darkRock, "#636b6b");
+  batch.box(181, 24.5, -455, 2.2, 3.0, 132, darkRock, "#636b6b");
+
+  // Ice shelves, dark stone spurs and sparse snow-covered pines.
+  const iceRock = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: "#ffffff", flatShading: true, roughness: 1 }), 76);
+  const rockDummy = new THREE.Object3D();
+  for (let i = 0; i < 76; i += 1) {
+    const angle = i * 2.399;
+    const radius = 170 + (i % 8) * 12;
+    const x = -70 + Math.cos(angle) * radius;
+    const z = -470 + Math.sin(angle) * radius;
+    rockDummy.position.set(x, terrainHeight(x, z) + 3.0, z);
+    const scale = 3.0 + (i % 4) * 1.2;
+    rockDummy.scale.set(scale * 1.3, scale, scale);
+    rockDummy.rotation.set(i * 0.17, angle, i * 0.11);
+    rockDummy.updateMatrix();
+    iceRock.setMatrixAt(i, rockDummy.matrix);
+    iceRock.setColorAt(i, new THREE.Color(["#6c7778", "#909998", "#c3ccca", "#778388"][i % 4]));
+  }
+  iceRock.instanceMatrix.needsUpdate = true;
+  if (iceRock.instanceColor) iceRock.instanceColor.needsUpdate = true;
+  iceRock.computeBoundingSphere();
+  cliffs.add(iceRock);
+
+  batch.flush(cliffs);
+  mergeStaticMeshes(cliffs);
+  world.add(cliffs);
+
+  const people = [
+    [-195, -386, "#a16b53", "Posadera de Hibernalia", "La posada sobrevive entre las ruinas y los vientos del norte."],
+    [-91, -375, "#677b89", "Jarl de Hibernalia", "Su autoridad apenas alcanza a los habitantes que quedaron."],
+    [-143, -478, "#7d9caa", "Pescador del hielo", "Conoce las corrientes y las grietas del mar."],
+    [86, -430, "#a2b3bd", "Faralda, maestra de Destrucción", "Custodia la entrada a la universidad de magia."],
+    [130, -487, "#778ca7", "Mirabelle, maestra del Colegio", "Coordina a los estudiantes y profesores."],
+    [178, -481, "#b1a47c", "Urag gro-Shub, bibliotecario", "Protege los tomos y secretos del Arcanaeum."]
+  ];
+  for (const [x, z, color, name, message] of people) addVillager(x / SETTLEMENT_SPREAD, z / SETTLEMENT_SPREAD, color, name, message);
+}
+
+function addNordicRoadNetwork() {
+  const batch = createRiftenBatch();
+  const paths = [
+    [[0, -211], [48, -255], [145, -285], [265, -245], [350, -145], [430, 188]],
+    [[-12, -220], [-80, -260], [-112, -318], [-155, -345]],
+    [[-155, -345], [-155, -370], [-150, -390]],
+    [[-95, -405], [-66, -430], [-34, -455]]
+  ];
+  const roadMats = [mats.path, mats.stone, mats.path, mats.stone];
+  for (let p = 0; p < paths.length; p += 1) {
+    const points = paths[p];
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const [x1, z1] = points[i], [x2, z2] = points[i + 1];
+      const dx = x2 - x1, dz = z2 - z1, length = Math.hypot(dx, dz);
+      const steps = Math.max(1, Math.ceil(length / 8));
+      for (let step = 0; step < steps; step += 1) {
+        const t = (step + 0.5) / steps;
+        const x = THREE.MathUtils.lerp(x1, x2, t);
+        const z = THREE.MathUtils.lerp(z1, z2, t);
+        const y = worldWalkHeight(x, z) + 0.12;
+        batch.box(x, y, z, p === 1 ? 3.7 : 4.5, 0.2, length / steps + 0.4, roadMats[p], p === 1 ? "#887f6d" : "#8e8068", Math.atan2(dx, dz));
+      }
+    }
+  }
+  batch.flush(world);
 }
 
 function addRiftenEnvironment() {
@@ -2467,6 +2804,9 @@ function addRiftenEnvironment() {
 function addEnvironment() {
   addGround();
   addRiftenEnvironment();
+  addWhiterunEnvironment();
+  addWinterholdEnvironment();
+  addNordicRoadNetwork();
 }
 function addLights() {
   const hemisphere = new THREE.HemisphereLight("#d8e2e0", "#565b4c", 1.75);
@@ -2741,20 +3081,21 @@ function updateNearby() {
 
   if (activeInterior) {
     locationName.textContent = "Interior: " + activeInterior.name;
-  } else if (player.position.z < -165) {
-    locationName.textContent = "Puerta norte de la ciudad";
-  } else if (player.position.z > 125 && player.position.x > 65) {
-    locationName.textContent = "Fortaleza del Jarl";
-  } else if (player.position.x < -145) {
+  } else if (player.position.z < -320) {
+    locationName.textContent = player.position.x > 35 ? "Colegio de Hibernalia" : "Hibernalia";
+  } else if (player.position.x > 275 && player.position.z > -140 && player.position.z < 205) {
+    locationName.textContent = player.position.z < -45 ? "Distrito de la Nube — Carrera Blanca" :
+      player.position.z < 55 ? "Distrito del Viento — Carrera Blanca" : "Distrito de la Llanura — Carrera Blanca";
+  } else if (player.position.z > 125 && player.position.x > 65 && player.position.x < 210) {
+    locationName.textContent = "Fortaleza del Jarl — Riften";
+  } else if (player.position.x < -145 && player.position.z > -260) {
     locationName.textContent = "Muelles de Plankside";
-  } else if (player.position.x < -75) {
+  } else if (player.position.x < -75 && player.position.z > -260) {
     locationName.textContent = "Mercado y barrio del canal";
-  } else if (Math.abs(player.position.x + 26) < 19) {
+  } else if (Math.abs(player.position.x + 26) < 19 && player.position.z > -260) {
     locationName.textContent = "Canal de Riften";
-  } else if (player.position.x > 115 && player.position.z > -5) {
-    locationName.textContent = "Distrito oriental";
-  } else if (player.position.x > 35) {
-    locationName.textContent = "Dryside";
+  } else if (player.position.x > 35 && player.position.z > -260 && player.position.z < 205) {
+    locationName.textContent = "Dryside — Riften";
   } else {
     locationName.textContent = "Calles de la ciudad";
   }
@@ -2862,6 +3203,8 @@ async function start() {
   player.rotation.y = Math.PI;
   camera.position.set(0, 7.0, -203);
   camera.lookAt(0, 2.0, -184);
+  const subtitle = document.querySelector(".brand-subtitle");
+  if (subtitle) subtitle.textContent = "TRES CIUDADES, UN REINO";
 
   await loadKing();
   loadingProgress.style.width = "100%";

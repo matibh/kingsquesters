@@ -20,9 +20,9 @@ const toastElement = document.querySelector("#toast");
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#9fd8f6");
-scene.fog = new THREE.Fog("#9fd8f6", 2400, 6200);
+scene.fog = new THREE.Fog("#9fd8f6", 240, 620);
 
-const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 9000);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 950);
 const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -40,16 +40,18 @@ const villagers = [];
 const keys = new Set();
 let buildingSerial = 0;
 
-const KINGDOM_SIZE = 6400;
-const KINGDOM_EDGE = 3000;
+const KINGDOM_SIZE = 640;
+const KINGDOM_EDGE = 300;
 const SETTLEMENT_SPREAD = 3.8;
-const CASTLE_CENTER_Z = -400;
-const CATHEDRAL_CENTER_Z = 700;
+const CASTLE_CENTER_X = -160;
+const CASTLE_CENTER_Z = -150;
+const CATHEDRAL_CENTER_X = 110;
+const CATHEDRAL_CENTER_Z = 125;
 const OUTPOST_FLAT_CENTERS = [
-  [-551, -589], [486, -627], [475, 475],
-  [942, 323], [-646, 646], [-893, -133]
+  [-236, 0], [236, 0], [-228, 209],
+  [228, -209], [-19, 258], [8, -258]
 ];
-const DENSE_DISTRICT_CENTERS = [[-2400,-2400],[-1600,-2400],[-800,-2400],[0,-2400],[800,-2400],[1600,-2400],[2400,-2400],[-2400,-1600],[-1600,-1600],[-800,-1600],[0,-1600],[800,-1600],[2400,-1600],[-2400,-800],[-1600,-800],[-800,-800],[800,-800],[2400,-800],[-2400,0],[-1600,0],[800,0],[1600,0],[2400,0],[-2400,800],[-1600,800],[-800,800],[800,800],[1600,800],[2400,800],[-2400,1600],[-1600,1600],[-800,1600],[0,1600],[800,1600],[1600,1600],[2400,1600],[-2400,2400],[-1600,2400],[-800,2400],[0,2400],[800,2400],[1600,2400],[2400,2400]];
+const DENSE_DISTRICT_CENTERS = [];
 const cityNeighborhoods = [];
 const colliderBuckets = new Map();
 const COLLIDER_CELL_SIZE = 48;
@@ -344,28 +346,25 @@ function smoothTerrainStep(edge0, edge1, value) {
 
 function terrainHeight(x, z) {
   const townDistance = Math.hypot(x, z);
-  const castleDistance = Math.hypot(x, z - CASTLE_CENTER_Z);
-  const cathedralDistance = Math.hypot(x, z - CATHEDRAL_CENTER_Z);
+  const castleDistance = Math.hypot(x - CASTLE_CENTER_X, z - CASTLE_CENTER_Z);
+  const cathedralDistance = Math.hypot(x - CATHEDRAL_CENTER_X, z - CATHEDRAL_CENTER_Z);
   let outpostWeight = 0;
   for (const [centerX, centerZ] of OUTPOST_FLAT_CENTERS) {
-    outpostWeight = Math.max(outpostWeight, 1 - smoothTerrainStep(42, 82, Math.hypot(x - centerX, z - centerZ)));
-  }
-  for (const [centerX, centerZ] of DENSE_DISTRICT_CENTERS) {
-    outpostWeight = Math.max(outpostWeight, 1 - smoothTerrainStep(175, 255, Math.hypot(x - centerX, z - centerZ)));
+    outpostWeight = Math.max(outpostWeight, 1 - smoothTerrainStep(35, 68, Math.hypot(x - centerX, z - centerZ)));
   }
   const flatWeight = Math.max(
-    1 - smoothTerrainStep(340, 480, townDistance),
-    1 - smoothTerrainStep(235, 375, castleDistance),
-    1 - smoothTerrainStep(315, 465, cathedralDistance),
+    1 - smoothTerrainStep(45, 82, townDistance),
+    1 - smoothTerrainStep(118, 178, castleDistance),
+    1 - smoothTerrainStep(175, 222, cathedralDistance),
     outpostWeight
   );
   const rolling =
-    Math.sin(x * 0.0018 + z * 0.0011) * 8.5 +
-    Math.cos(z * 0.0024 - x * 0.0013) * 6.5 +
-    Math.sin(x * 0.0052) * Math.cos(z * 0.0047) * 2.2;
-  const distantRidge = Math.pow(Math.max(0, Math.sin(x * 0.0014 + z * 0.0008)), 3) * 18;
-  const riverX = 1920 + Math.sin(z * 0.0014) * 180 + Math.sin(z * 0.0037) * 50;
-  const riverCut = Math.exp(-Math.pow((x - riverX) / 100, 2)) * 8.2;
+    Math.sin(x * 0.018 + z * 0.011) * 4.8 +
+    Math.cos(z * 0.024 - x * 0.013) * 3.8 +
+    Math.sin(x * 0.052) * Math.cos(z * 0.047) * 1.4;
+  const distantRidge = Math.pow(Math.max(0, Math.sin(x * 0.014 + z * 0.008)), 3) * 6.5;
+  const riverX = 192 + Math.sin(z * 0.014) * 18 + Math.sin(z * 0.037) * 5;
+  const riverCut = Math.exp(-Math.pow((x - riverX) / 10, 2)) * 4.2;
   return (rolling + distantRidge) * (1 - flatWeight) - riverCut * (1 - flatWeight);
 }
 
@@ -426,20 +425,18 @@ function addGround() {
 function addEasternRiverAndBridge() {
   const positions = [];
   const indices = [];
-  const steps = 480;
-  const halfWidth = 72;
-
+  const steps = 160;
+  const halfWidth = 7.2;
   for (let i = 0; i <= steps; i += 1) {
     const z = -KINGDOM_EDGE + (i / steps) * KINGDOM_EDGE * 2;
-    const centerX = 1920 + Math.sin(z * 0.0014) * 180 + Math.sin(z * 0.0037) * 50;
-    const waterY = terrainHeight(centerX, z) + 1.1;
+    const centerX = 192 + Math.sin(z * 0.014) * 18 + Math.sin(z * 0.037) * 5;
+    const waterY = terrainHeight(centerX, z) + 1.05;
     positions.push(centerX - halfWidth, waterY, z, centerX + halfWidth, waterY, z);
     if (i < steps) {
       const a = i * 2;
       indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
     }
   }
-
   const riverGeometry = new THREE.BufferGeometry();
   riverGeometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   riverGeometry.setIndex(indices);
@@ -448,12 +445,11 @@ function addEasternRiverAndBridge() {
     color: "#239ed0", roughness: 0.22, metalness: 0.1,
     transparent: true, opacity: 0.92, side: THREE.DoubleSide
   })));
-
-  const bridgeX = 1920;
+  const bridgeX = 192;
   const bridgeY = terrainHeight(bridgeX, 0) + 1.2;
-  addMesh(world, new THREE.BoxGeometry(280, 11.5, 130), mats.stoneLight, { x: bridgeX, y: bridgeY, z: 0 });
+  addMesh(world, new THREE.BoxGeometry(28, 1.15, 13), mats.stoneLight, { x: bridgeX, y: bridgeY, z: 0 });
   for (const side of [-1, 1]) {
-    addMesh(world, new THREE.BoxGeometry(280, 14, 5), mats.stone, { x: bridgeX, y: bridgeY + 8, z: side * 62 });
+    addMesh(world, new THREE.BoxGeometry(28, 1.4, 0.5), mats.stone, { x: bridgeX, y: bridgeY + 1, z: side * 6.1 });
   }
 }
 
@@ -462,24 +458,22 @@ function addOuterWildlands() {
   const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const forestSpots = [];
   let attempts = 0;
-  while (forestSpots.length < 124 && attempts < 1200) {
+  while (forestSpots.length < 72 && attempts < 900) {
     attempts += 1;
     const angle = random() * Math.PI * 2;
-    const radius = 1320 + random() * 1550;
+    const radius = 118 + random() * 155;
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
-    const riverX = 1920 + Math.sin(z * 0.0014) * 180 + Math.sin(z * 0.0037) * 50;
-    const nearRiver = Math.abs(x - riverX) < 160;
-    const nearMonument = Math.hypot(x, z - CASTLE_CENTER_Z) < 720 ||
-      Math.hypot(x, z - CATHEDRAL_CENTER_Z) < 900;
-    if (nearRiver || nearMonument || Math.hypot(x, z) < 1180) continue;
-    forestSpots.push({ x, z, scale: 1.0 + random() * 0.9, variant: Math.floor(random() * 4) });
+    const riverX = 192 + Math.sin(z * 0.014) * 18 + Math.sin(z * 0.037) * 5;
+    const nearRiver = Math.abs(x - riverX) < 15;
+    const nearMonument =
+      Math.hypot(x - CASTLE_CENTER_X, z - CASTLE_CENTER_Z) < 145 ||
+      Math.hypot(x - CATHEDRAL_CENTER_X, z - CATHEDRAL_CENTER_Z) < 195;
+    if (nearRiver || nearMonument || Math.hypot(x, z) < 100) continue;
+    forestSpots.push({ x, z, scale: 0.9 + random() * 0.8, variant: Math.floor(random() * 4) });
   }
-
   const forestTrunks = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.23, 0.4, 2.8, 6),
-    mats.trunk,
-    forestSpots.length
+    new THREE.CylinderGeometry(0.23, 0.4, 2.8, 6), mats.trunk, forestSpots.length
   );
   const forestCanopies = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(1.5, 1),
@@ -495,7 +489,6 @@ function addOuterWildlands() {
     treeDummy.rotation.set(0, spot.variant * 0.57, 0);
     treeDummy.updateMatrix();
     forestTrunks.setMatrixAt(i, treeDummy.matrix);
-
     treeDummy.position.set(spot.x, groundY + 3.25 * spot.scale, spot.z);
     treeDummy.scale.set(1.45 * spot.scale, 1.65 * spot.scale, 1.45 * spot.scale);
     treeDummy.rotation.set(spot.variant * 0.2, spot.variant * 0.63, spot.variant * 0.1);
@@ -509,21 +502,19 @@ function addOuterWildlands() {
   world.add(forestTrunks, forestCanopies);
 
   const rocks = new THREE.InstancedMesh(
-    new THREE.DodecahedronGeometry(1, 0),
-    material("#737d79", 0.98),
-    70
+    new THREE.DodecahedronGeometry(1, 0), material("#737d79", 0.98), 36
   );
   const dummy = new THREE.Object3D();
   let index = 0;
   let rockAttempts = 0;
-  while (index < 70 && rockAttempts < 1200) {
+  while (index < 36 && rockAttempts < 900) {
     rockAttempts += 1;
-    const x = (random() - 0.5) * 5500;
-    const z = (random() - 0.5) * 5500;
+    const x = (random() - 0.5) * 550;
+    const z = (random() - 0.5) * 550;
     const height = terrainHeight(x, z);
-    if (height < 5.5 || Math.hypot(x, z) < 1200) continue;
+    if (height < 2.8 || Math.hypot(x, z) < 100) continue;
     dummy.position.set(x, height + 0.5, z);
-    const scale = 12 + random() * 30;
+    const scale = 1.2 + random() * 2.5;
     dummy.scale.set(scale * 1.4, scale, scale);
     dummy.rotation.set(random(), random() * Math.PI, random());
     dummy.updateMatrix();
@@ -534,15 +525,15 @@ function addOuterWildlands() {
   world.add(rocks);
 
   const outposts = [
-    ["Posada del Camino", -145, -155, "#cba77b", "#75483d"],
-    ["Cabaña del Cazador", 128, -165, "#b79a72", "#526346"],
-    ["Aldea del Río", 125, 125, "#d8bd8b", "#527a9d"],
-    ["Atalaya del Este", 248, 85, "#a9b2a8", "#46596a"],
-    ["Aldea del Ocaso", -170, 170, "#d5ad7b", "#9a4d37"],
-    ["Ermita del Bosque", -235, -35, "#c9c4a5", "#566e50"]
+    ["Posada del Camino", -62, 0, "#cba77b", "#75483d"],
+    ["Cabaña del Cazador", 62, 0, "#b79a72", "#526346"],
+    ["Aldea del Río", -60, 55, "#d8bd8b", "#527a9d"],
+    ["Atalaya del Este", 60, -55, "#a9b2a8", "#46596a"],
+    ["Aldea del Ocaso", -5, 68, "#d5ad7b", "#9a4d37"],
+    ["Ermita del Bosque", 2, -68, "#c9c4a5", "#566e50"]
   ];
   for (const [name, x, z, wallColor, roofColor] of outposts) {
-    addHouse(name, x, z, wallColor, roofColor, 10, 8, 5.2);
+    addHouse(name, x, z, wallColor, roofColor, 8, 7, 5.2);
   }
 }
 
@@ -902,27 +893,26 @@ function addCastle() {
 }
 function addWallsAndGate() {
   const wallMaterial = mats.stone;
-  const wallHeight = 20;
+  const wallHeight = 4.8;
   const wallY = wallHeight / 2;
   const edge = KINGDOM_EDGE;
   const span = edge * 2;
-  const wallThickness = 18;
-  const gateHalfWidth = 100;
-
+  const wallThickness = 1.8;
+  const gateHalfWidth = 10;
   function wall(x, z, width, depth) {
     addMesh(world, new THREE.BoxGeometry(width, wallHeight, depth), wallMaterial, { x, y: wallY, z });
     const horizontal = width >= depth;
-    const count = Math.floor(Math.max(width, depth) / 55);
+    const count = Math.floor(Math.max(width, depth) / 5.5);
     const geometry = horizontal
-      ? new THREE.BoxGeometry(11.5, 8, 20)
-      : new THREE.BoxGeometry(20, 8, 11.5);
+      ? new THREE.BoxGeometry(1.15, 0.8, 2.0)
+      : new THREE.BoxGeometry(2.0, 0.8, 1.15);
     const crenels = new THREE.InstancedMesh(geometry, mats.stoneLight, count + 1);
     const dummy = new THREE.Object3D();
     for (let i = 0; i <= count; i += 1) {
       const t = count === 0 ? 0 : i / count;
       dummy.position.set(
         horizontal ? x - width / 2 + width * t : x,
-        wallHeight + 2,
+        wallHeight + 0.25,
         horizontal ? z : z - depth / 2 + depth * t
       );
       dummy.updateMatrix();
@@ -931,27 +921,28 @@ function addWallsAndGate() {
     crenels.instanceMatrix.needsUpdate = true;
     world.add(crenels);
   }
-
   wall(0, -edge, span, wallThickness);
   wall(-edge, 0, wallThickness, span);
   wall(edge, 0, wallThickness, span);
   wall(-(edge + gateHalfWidth) / 2, edge, edge - gateHalfWidth, wallThickness);
   wall((edge + gateHalfWidth) / 2, edge, edge - gateHalfWidth, wallThickness);
-
-  for (const x of [-80, 80]) {
-    addMesh(world, new THREE.BoxGeometry(55, 160, 55), mats.stone, { x, y: 80, z: edge });
-    addMesh(world, new THREE.ConeGeometry(40, 55, 4), mats.roof, { x, y: 187.5, z: edge }, { y: Math.PI / 4 });
+  for (const x of [-8, 8]) {
+    addMesh(world, new THREE.BoxGeometry(5.5, 16, 5.5), mats.stone, { x, y: 8, z: edge });
+    addMesh(world, new THREE.ConeGeometry(4.0, 5.5, 4), mats.roof, { x, y: 18.5, z: edge }, { y: Math.PI / 4 });
   }
-  const gateTop = addMesh(world, new THREE.BoxGeometry(180, 30, 55), mats.stone, { x: 0, y: 155, z: edge });
+  const gateTop = addMesh(world, new THREE.BoxGeometry(18, 3.0, 5.5), mats.stone, { x: 0, y: 15, z: edge });
   gateTop.castShadow = true;
-
-  colliders.push(
-    { minX: -3010, maxX: -2990, minZ: -3010, maxZ: 3010 },
-    { minX: 2990, maxX: 3010, minZ: -3010, maxZ: 3010 },
-    { minX: -3010, maxX: 3010, minZ: -3010, maxZ: -2990 },
-    { minX: -3010, maxX: -gateHalfWidth, minZ: 2990, maxZ: 3010 },
-    { minX: gateHalfWidth, maxX: 3010, minZ: 2990, maxZ: 3010 }
-  );
+  const boundaryColliders = [
+    { minX: -301, maxX: -299, minZ: -301, maxZ: 301 },
+    { minX: 299, maxX: 301, minZ: -301, maxZ: 301 },
+    { minX: -301, maxX: 301, minZ: -301, maxZ: -299 },
+    { minX: -301, maxX: -10.8, minZ: 299, maxZ: 301 },
+    { minX: 10.8, maxX: 301, minZ: 299, maxZ: 301 }
+  ];
+  for (const collider of boundaryColliders) {
+    colliders.push(collider);
+    indexCollider(collider);
+  }
 }
 
 function makeBarkTexture() {

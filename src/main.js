@@ -448,11 +448,11 @@ function addGreatCliffDetails() {
   const group = new THREE.Group();
   for (let z = -620; z <= 620; z += 22) {
     const x = -535 + Math.sin(z * 0.027) * 8 + Math.sin(z * 0.073) * 3;
-    const base = terrainHeight(x + 18, z);
+    const base = terrainHeight(x, z);
     const height = 27 + Math.sin(z * 0.041) * 5;
     addMesh(group, new THREE.BoxGeometry(8, height, 25), rock, {
-      x, y: base - height * 0.48, z, rz: Math.sin(z * 0.025) * 0.08
-    });
+      x, y: base - height * 0.48, z
+    }, { z: Math.sin(z * 0.025) * 0.08 });
     addMesh(group, new THREE.BoxGeometry(8.8, 1.2, 25.5), snow, {
       x: x + 0.2, y: base + 0.35, z
     });
@@ -1810,13 +1810,13 @@ function addDenseNeighborhoods() {
   const roofPalette = ["#a94c3c", "#75483f", "#53677a", "#8b5a42", "#6b6e67", "#a66b42", "#b45a48", "#485b70"];
   const awningPalette = ["#b73e37", "#d8a843", "#477c9d", "#718b55"];
 
-  const GRID_COUNT = 48;
-  const CHUNK_SIZE = 16;
-  const STEP = 26.0;
+  const GRID_COUNT = 32;
+  const CHUNK_SIZE = 8;
+  const STEP = 40.0;
   const GRID_START = -((GRID_COUNT - 1) * STEP) / 2;
-  const HOUSE_WIDTH = 21.0;
-  const HOUSE_DEPTH = 21.1;
-  const STORY_HEIGHT = 16.5;
+  const HOUSE_WIDTH = 34.0;
+  const HOUSE_DEPTH = 34.5;
+  const STORY_HEIGHT = 21.5;
   const protectedColliders = [...colliders];
   let seed = 917331;
   const random = () => {
@@ -1847,8 +1847,8 @@ function addDenseNeighborhoods() {
   let twoStoryCount = 0;
   let threeStoryCount = 0;
 
-  // A continuous 72 x 72 grid fills almost the whole compact kingdom.
-  // Each facade is about 6.3 m wide, leaving narrow pedestrian passages.
+  // 32 x 32 candidate plots form larger 2–3 storey homes with tight alleys.
+  // Steep plots are skipped rather than allowing entire buildings to hover.
   for (let row = 0; row < GRID_COUNT; row += 1) {
     for (let col = 0; col < GRID_COUNT; col += 1) {
       const worldX = GRID_START + col * STEP;
@@ -1866,6 +1866,19 @@ function addDenseNeighborhoods() {
       const yaw = row % 2 === 0 ? 0 : Math.PI;
       const width = HOUSE_WIDTH + random() * 0.8;
       const depth = HOUSE_DEPTH + random() * 0.7;
+      const cornerHeights = [
+        terrainHeight(worldX - width / 2, worldZ - depth / 2),
+        terrainHeight(worldX + width / 2, worldZ - depth / 2),
+        terrainHeight(worldX - width / 2, worldZ + depth / 2),
+        terrainHeight(worldX + width / 2, worldZ + depth / 2)
+      ];
+      const minPlotHeight = Math.min(...cornerHeights);
+      const maxPlotHeight = Math.max(...cornerHeights);
+      if (maxPlotHeight - minPlotHeight > 3.8) continue;
+      const centerGround = terrainHeight(worldX, worldZ);
+      const plotGround = centerGround * 0.55 +
+        (cornerHeights.reduce((sum, height) => sum + height, 0) / cornerHeights.length) * 0.45;
+
       const intersectsExisting = protectedColliders.some((box) => (
         worldX + width / 2 + 0.24 > box.minX &&
         worldX - width / 2 - 0.24 < box.maxX &&
@@ -1885,7 +1898,7 @@ function addDenseNeighborhoods() {
       const wallColor = wallPalette[Math.floor(random() * wallPalette.length)];
       const roofColor = roofPalette[Math.floor(random() * roofPalette.length)];
       const awningColor = awningPalette[Math.floor(random() * awningPalette.length)];
-      const entryDistance = depth / 2 + 2.6;
+      const entryDistance = depth / 2 + 3.0;
       const frontX = Math.sin(yaw);
       const frontZ = Math.cos(yaw);
       const entryX = worldX + frontX * entryDistance;
@@ -1911,7 +1924,7 @@ function addDenseNeighborhoods() {
       const key = chunkCol + ":" + chunkRow;
       if (!chunks.has(key)) chunks.set(key, { chunkCol, chunkRow, houses: [] });
       chunks.get(key).houses.push({
-        col, row, worldX, worldZ, width, depth, stories, totalHeight,
+        col, row, worldX, worldZ, width, depth, stories, totalHeight, baseY: plotGround,
         yaw, pitched, balcony, waterTank, roofShed, shop, wallColor, roofColor, awningColor
       });
       houseCount += 1;
@@ -1941,7 +1954,7 @@ function addDenseNeighborhoods() {
       ...house,
       x: house.worldX - centerX,
       z: house.worldZ - centerZ,
-      y: terrainHeight(house.worldX, house.worldZ) - baseY
+      y: house.baseY - baseY
     }));
     const flatHouses = houses.filter((house) => !house.pitched);
     const pitchedHouses = houses.filter((house) => house.pitched);
@@ -1953,7 +1966,7 @@ function addDenseNeighborhoods() {
     const awnings = houses.filter((house) => house.shop);
     const chunkColumns = maxCol - minCol + 1;
     const chunkRows = maxRow - minRow + 1;
-    const alleyCount = chunkColumns + chunkRows + 2;
+    const alleyCount = (chunkColumns + 1) * chunkRows + (chunkRows + 1) * chunkColumns;
 
     const cityWall = createCityInstance(district, box, wallMaterial, houses.length);
     const cityFoundation = createCityInstance(district, box, stoneMaterial, houses.length);
@@ -1985,13 +1998,13 @@ function addDenseNeighborhoods() {
       const doorX = x + frontX * facadeDepth;
       const doorZ = z + frontZ * facadeDepth;
 
-      setCityInstance(cityFoundation, foundationIndex++, x, y + 0.55, z, width + 1.2, 1.1, depth + 1.2, yaw, "#b8c0bd");
-      setCityInstance(cityWall, wallIndex++, x, y + 1.0 + totalHeight / 2, z, width, totalHeight, depth, yaw, house.wallColor);
+      setCityInstance(cityFoundation, foundationIndex++, x, y + 0.5, z, width + 1.2, 4.0, depth + 1.2, yaw, "#b8c0bd");
+      setCityInstance(cityWall, wallIndex++, x, y + 2.4 + totalHeight / 2, z, width, totalHeight, depth, yaw, house.wallColor);
 
       if (house.pitched) {
-        setCityInstance(cityPitchedRoof, pitchedRoofIndex++, x, y + 1.0 + totalHeight + 4.0, z, width * 0.84, 8.0, depth * 0.84, yaw + Math.PI / 4, house.roofColor);
+        setCityInstance(cityPitchedRoof, pitchedRoofIndex++, x, y + 2.4 + totalHeight + 4.0, z, width * 0.88, 9.0, depth * 0.88, yaw + Math.PI / 4, house.roofColor);
       } else {
-        const roofY = y + 1.0 + totalHeight + 0.42;
+        const roofY = y + 2.4 + totalHeight + 0.55;
         setCityInstance(cityFlatRoof, flatRoofIndex++, x, roofY, z, width + 0.9, 0.85, depth + 0.9, yaw, house.roofColor);
         const railY = roofY + 0.55;
         setCityInstance(cityParapets, parapetIndex++, x + frontX * depth / 2, railY, z + frontZ * depth / 2, width + 0.35, 5.0, 0.42, yaw, "#d2c5ae");
@@ -2000,11 +2013,11 @@ function addDenseNeighborhoods() {
         setCityInstance(cityParapets, parapetIndex++, x - rightX * width / 2, railY, z - rightZ * width / 2, 0.42, 5.0, depth + 0.35, yaw, "#d2c5ae");
       }
 
-      setCityInstance(cityDoorFrames, doorFrameIndex++, doorX, y + 9.2, doorZ, 9.0, 18.0, 0.9, yaw, "#d8c7a5");
-      setCityInstance(cityDoors, doorIndex++, doorX + frontX * 0.05, y + 8.8, doorZ + frontZ * 0.05, 7.4, 16.4, 0.55, yaw, "#68412c");
+      setCityInstance(cityDoorFrames, doorFrameIndex++, doorX, y + 11.4, doorZ, 9.0, 18.0, 0.9, yaw, "#d8c7a5");
+      setCityInstance(cityDoors, doorIndex++, doorX + frontX * 0.05, y + 11.0, doorZ + frontZ * 0.05, 7.4, 16.4, 0.55, yaw, "#68412c");
 
       for (let floor = 0; floor < house.stories; floor += 1) {
-        const windowY = y + floor * STORY_HEIGHT + STORY_HEIGHT * 0.60;
+        const windowY = y + 2.4 + floor * STORY_HEIGHT + STORY_HEIGHT * 0.60;
         for (const side of [-1, 1]) {
           const offsetX = side * width * 0.25;
           const wx = x + rightX * offsetX + frontX * facadeDepth;
@@ -2016,44 +2029,54 @@ function addDenseNeighborhoods() {
       }
 
       for (let floor = 1; floor < house.stories; floor += 1) {
-        setCityInstance(cityBands, bandIndex++, doorX, y + floor * STORY_HEIGHT + 0.9, doorZ, width + 0.6, 0.5, 0.45, yaw, "#e8d4b7");
+        setCityInstance(cityBands, bandIndex++, doorX, y + 2.4 + floor * STORY_HEIGHT + 0.9, doorZ, width + 0.6, 0.5, 0.45, yaw, "#e8d4b7");
       }
 
       if (house.balcony) {
         for (let floor = 1; floor < house.stories; floor += 1) {
-          const balconyY = y + floor * STORY_HEIGHT + 1.05;
+          const balconyY = y + 2.4 + floor * STORY_HEIGHT + 1.2;
           const balconyX = x + frontX * (depth / 2 + 1.4);
           const balconyZ = z + frontZ * (depth / 2 + 1.4);
           setCityInstance(cityBalconies, balconyIndex++, balconyX, balconyY, balconyZ, width * 0.42, 0.45, 3.4, yaw, "#805335");
-          setCityInstance(cityBalconies, balconyIndex++, balconyX + frontX * 1.65, balconyY + 3.15, balconyZ + frontZ * 1.65, width * 0.42, 5.2, 0.4, yaw, "#bd8b5d");
+          setCityInstance(cityBalconies, balconyIndex++, balconyX + frontX * 1.65, balconyY + 2.0, balconyZ + frontZ * 1.65, width * 0.42, 3.2, 0.4, yaw, "#bd8b5d");
         }
       }
 
       if (house.waterTank) {
-        setCityInstance(cityTanks, tankIndex++, x + rightX * width * 0.24, y + 1.0 + totalHeight + 2.0, z - frontZ * depth * 0.18, 3.0, 4.2, 3.0, yaw, "#5b7771");
+        setCityInstance(cityTanks, tankIndex++, x + rightX * width * 0.24, y + 2.4 + totalHeight + 6.15, z - frontZ * depth * 0.18, 3.0, 4.2, 3.0, yaw, "#5b7771");
       }
       if (house.roofShed) {
-        setCityInstance(citySheds, shedIndex++, x - rightX * width * 0.22, y + 1.0 + totalHeight + 2.0, z - frontZ * depth * 0.2, width * 0.3, 5.5, depth * 0.3, yaw, "#c0a785");
+        setCityInstance(citySheds, shedIndex++, x - rightX * width * 0.22, y + 2.4 + totalHeight + 3.7, z - frontZ * depth * 0.2, width * 0.3, 5.5, depth * 0.3, yaw, "#c0a785");
       }
       if (house.shop) {
-        setCityInstance(cityAwnings, awningIndex++, doorX + frontX * 0.8, y + 6.8, doorZ + frontZ * 0.8, width * 0.82, 1.8, 4.0, yaw, house.awningColor);
+        setCityInstance(cityAwnings, awningIndex++, doorX + frontX * 0.8, y + 20.0, doorZ + frontZ * 0.8, width * 0.82, 1.8, 4.0, yaw, house.awningColor);
       }
     }
 
     let alleyIndex = 0;
     const firstLocalX = GRID_START + minCol * STEP - centerX;
     const firstLocalZ = GRID_START + minRow * STEP - centerZ;
+    // Paving is split into individual street cells so it follows slopes instead
+    // of floating over valleys or cutting through hills with one long flat box.
     for (let lane = 0; lane <= chunkColumns; lane += 1) {
       const localX = firstLocalX + (lane - 0.5) * STEP;
       const worldX = centerX + localX;
-      const y = terrainHeight(worldX, centerZ) - baseY + 0.035;
-      setCityInstance(cityAlleys, alleyIndex++, localX, y, 0, 3.0, 0.14, chunkRows * STEP + 3.0, 0, "#92795c");
+      for (let segment = 0; segment < chunkRows; segment += 1) {
+        const localZ = GRID_START + (minRow + segment + 0.5) * STEP - centerZ;
+        const worldZ = centerZ + localZ;
+        const y = terrainHeight(worldX, worldZ) - baseY + 0.08;
+        setCityInstance(cityAlleys, alleyIndex++, localX, y, localZ, 3.4, 0.16, STEP + 0.5, 0, "#92795c");
+      }
     }
     for (let lane = 0; lane <= chunkRows; lane += 1) {
       const localZ = firstLocalZ + (lane - 0.5) * STEP;
       const worldZ = centerZ + localZ;
-      const y = terrainHeight(centerX, worldZ) - baseY + 0.035;
-      setCityInstance(cityAlleys, alleyIndex++, 0, y, localZ, chunkColumns * STEP + 3.0, 0.14, 3.0, 0, "#92795c");
+      for (let segment = 0; segment < chunkColumns; segment += 1) {
+        const localX = GRID_START + (minCol + segment + 0.5) * STEP - centerX;
+        const worldX = centerX + localX;
+        const y = terrainHeight(worldX, worldZ) - baseY + 0.08;
+        setCityInstance(cityAlleys, alleyIndex++, localX, y, localZ, STEP + 0.5, 0.16, 3.4, 0, "#92795c");
+      }
     }
 
     const instanceChecks = [
@@ -2137,17 +2160,18 @@ function addRiftenBuilding(batch, data) {
     name, x, z, width, depth, height = 6.2, yaw = 0,
     waterside = false, stone = false, keep = false, roofTint = "#77756d"
   } = data;
-  // Las fachadas estaban comprimidas por la escala global del reino.
-  // Se amplía la huella y la altura, conservando callejones transitables.
-  const scaleXZ = data.scaleXZ ?? 2.35;
-  const scaleY = data.scaleY ?? (keep ? 4.0 : 3.7);
+  // La escala global del mundo es 0.1: estas medidas dejan puertas humanas,
+  // paredes de 4–6 m y huellas de 4–7 m, sin aplastar las construcciones.
+  const scaleXZ = data.scaleXZ ?? (keep ? 2.85 : 2.65);
+  const scaleY = data.scaleY ?? (keep ? 6.8 : 6.0);
   const timber = stone ? mats.stone : mats.wood;
   const timberLight = stone ? mats.stoneLight : mats.woodLight;
   const wallTint = stone ? "#b4b5a9" : (data.wallTint || "#8b6748");
   const baseY = data.baseY ?? (waterside ? terrainHeight(x, z) + 0.22 : terrainHeight(x, z));
   const roofRise = keep ? 4.8 : (height > 8 ? 4.0 : 3.25);
-  const roofAngle = Math.atan2(roofRise, width * 0.5);
-  const roofLength = Math.hypot(width * 0.5, roofRise);
+  // Calculate the slope after applying the separate horizontal and vertical scales.
+  const roofAngle = Math.atan2(roofRise * scaleY, width * 0.5 * scaleXZ);
+  const roofLength = Math.hypot(width * 0.5, (roofRise * scaleY) / scaleXZ);
   const front = (lx, lz) => ({
     x: x + (lx * scaleXZ) * Math.cos(yaw) + (lz * scaleXZ) * Math.sin(yaw),
     z: z - (lx * scaleXZ) * Math.sin(yaw) + (lz * scaleXZ) * Math.cos(yaw)
@@ -2163,17 +2187,9 @@ function addRiftenBuilding(batch, data) {
     batch.box(p.x, baseY + ly * 7.2 - offsetY, p.z, sx * (keep ? 6.0 : 5.2), sy * 7.2, sz * scaleXZ, mat, tint, yaw);
   };
 
-  if (waterside) {
-    for (const lx of [-width * 0.39, width * 0.39]) {
-      for (const lz of [-depth * 0.38, depth * 0.38]) {
-        addLocal(lx, -0.95, lz, 0.62, 2.5, 0.62, mats.wood, "#38291f");
-        addLocal(lx, -2.0, lz, 0.78, 0.22, 0.78, mats.woodLight, "#67482d");
-      }
-    }
-    addLocal(0, -0.02, 0, width + 1.1, 0.32, depth + 1.1, mats.wood, "#62482f");
-  } else {
-    addLocal(0, 0.38, 0, width + 1.0, 0.76, depth + 1.0, mats.stone, "#716f66");
-  }
+  // Every building now rests on a continuous stone foundation; old canal-side
+  // stilts and raised decks are intentionally no longer generated.
+  addLocal(0, 0.38, 0, width + 1.0, 0.76, depth + 1.0, mats.stone, "#716f66");
 
   addLocal(0, 0.55 + height * 0.5, 0, width, height, depth, timber, wallTint);
   const logRows = Math.max(5, Math.floor(height / 0.78));
@@ -2246,7 +2262,7 @@ function addRiftenBuilding(batch, data) {
     id, interiorKey: id, action: "enter", name,
     x: entry.x, z: entry.z, radius: 8.0,
     entryPosition: { x: entry.x, z: entry.z, rotation: yaw },
-    description: data.description || name + ". Una construcción de madera y piedra del barrio antiguo, junto a los canales y los muelles.",
+    description: data.description || name + ". Una construcción de madera y piedra del barrio antiguo, entre callejones, plazas y talleres.",
     hint: "Presioná E para entrar. Al salir volverás a la pasarela de entrada."
   });
 }
@@ -2789,18 +2805,18 @@ function addRiftenEnvironment() {
     description: "La fortaleza domina el extremo sur de la ciudad, con patio amurallado, torreones y el gran salón del gobernante."
   });
 
-  // Edificios comerciales y residenciales de Plankside, muchos sostenidos sobre el agua.
+  // Viviendas comerciales del barrio occidental: ahora apoyadas sobre suelo firme.
   const planksideBuildings = [
-    { name: "Posada del Canal", x: -78, z: -111, width: 18, depth: 15, height: 8.2, yaw: Math.PI / 2, waterside: true },
-    { name: "Casa de Comercio", x: -145, z: -34, width: 14, depth: 12, height: 6.2, yaw: 0, waterside: true },
-    { name: "Cervecería del Puerto", x: -148, z: -112, width: 19, depth: 15, height: 8.5, yaw: 0, waterside: true },
-    { name: "Pescadería", x: -148, z: 76, width: 15, depth: 12, height: 6.0, yaw: Math.PI / 2, waterside: true },
-    { name: "Almacén de Redes", x: -105, z: 126, width: 13, depth: 12, height: 5.8, waterside: true },
-    { name: "Casa del Muelle", x: -145, z: 22, width: 12, depth: 11, height: 5.7, waterside: true },
-    { name: "Vivienda del Pescador", x: -74, z: 87, width: 12, depth: 10, height: 5.5, waterside: true },
-    { name: "Casa de los Barqueros", x: -113, z: -159, width: 12, depth: 11, height: 5.5, waterside: true },
-    { name: "Depósito de Mercancías", x: -148, z: 132, width: 14, depth: 12, height: 6.1, waterside: true },
-    { name: "Vivienda del Astillero", x: -69, z: 139, width: 11, depth: 10, height: 5.4, waterside: true }
+    { name: "Posada del Canal", x: -78, z: -111, width: 18, depth: 15, height: 8.2, yaw: Math.PI / 2, waterside: false },
+    { name: "Casa de Comercio", x: -145, z: -34, width: 14, depth: 12, height: 6.2, yaw: 0, waterside: false },
+    { name: "Cervecería del Puerto", x: -148, z: -112, width: 19, depth: 15, height: 8.5, yaw: 0, waterside: false },
+    { name: "Pescadería", x: -148, z: 76, width: 15, depth: 12, height: 6.0, yaw: Math.PI / 2, waterside: false },
+    { name: "Almacén de Redes", x: -105, z: 126, width: 13, depth: 12, height: 5.8, waterside: false },
+    { name: "Casa del Muelle", x: -145, z: 22, width: 12, depth: 11, height: 5.7, waterside: false },
+    { name: "Vivienda del Pescador", x: -74, z: 87, width: 12, depth: 10, height: 5.5, waterside: false },
+    { name: "Casa de los Barqueros", x: -113, z: -159, width: 12, depth: 11, height: 5.5, waterside: false },
+    { name: "Depósito de Mercancías", x: -148, z: 132, width: 14, depth: 12, height: 6.1, waterside: false },
+    { name: "Vivienda del Astillero", x: -69, z: 139, width: 11, depth: 10, height: 5.4, waterside: false }
   ];
   for (const building of planksideBuildings) addRiftenBuilding(batch, building);
 

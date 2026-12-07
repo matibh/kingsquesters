@@ -1671,10 +1671,10 @@ function setCityInstance(mesh, index, x, y, z, sx, sy, sz, yaw = 0, color = null
 }
 
 function addDenseNeighborhoods() {
-  const wallTexture = makeArchitectureTexture("#f1e6d2", "#8b7056", "brick", 4001);
-  const roofTexture = makeArchitectureTexture("#e4c5a1", "#8c4b35", "tiles", 4002);
-  const woodTexture = makeArchitectureTexture("#b8895a", "#4c3121", "wood", 4003);
-  const stoneTexture = makeArchitectureTexture("#c9cec9", "#718088", "stone", 4004);
+  const wallTexture = makeArchitectureTexture("#ead7bd", "#8b6248", "brick", 5001);
+  const roofTexture = makeArchitectureTexture("#c87850", "#69392f", "tiles", 5002);
+  const woodTexture = makeArchitectureTexture("#a8764d", "#472b20", "wood", 5003);
+  const stoneTexture = makeArchitectureTexture("#c6c9c3", "#6e7778", "stone", 5004);
   const wallMaterial = new THREE.MeshStandardMaterial({ map: wallTexture, roughness: 0.94 });
   const roofMaterial = new THREE.MeshStandardMaterial({ map: roofTexture, roughness: 0.92 });
   const woodMaterial = new THREE.MeshStandardMaterial({ map: woodTexture, roughness: 0.9 });
@@ -1684,222 +1684,232 @@ function addDenseNeighborhoods() {
     emissive: "#122a3a", emissiveIntensity: 0.12
   });
   const alleyMaterial = new THREE.MeshStandardMaterial({
-    color: "#9d8567", map: makePatternTexture("#9d8567", "#d9c29b", 4010), roughness: 1
+    color: "#a58c6b", map: makePatternTexture("#a58c6b", "#e1c99c", 5010), roughness: 1
   });
 
-  const wallPalette = ["#d6b98d", "#c58f79", "#b9c3a7", "#e0cda9", "#b9a9a0", "#d7a66f", "#aabac0", "#d5c0b7"];
-  const roofPalette = ["#a94c3c", "#75483f", "#53677a", "#8b5a42", "#6b6e67", "#a66b42"];
+  const wallPalette = ["#ead2ad", "#ca9a86", "#bac5ad", "#e4cba2", "#c3b6ac", "#d6a36f", "#aabac0", "#d7b9a6", "#b9a5c2", "#d4d1b7"];
+  const roofPalette = ["#a94c3c", "#75483f", "#53677a", "#8b5a42", "#6b6e67", "#a66b42", "#b45a48", "#485b70"];
   const awningPalette = ["#b73e37", "#d8a843", "#477c9d", "#718b55"];
 
-  const HOUSE_COUNT_PER_DISTRICT = 11 * 11;
-  const STEP_X = 13.45;
-  const STEP_Z = 13.65;
-  let houseCount = 0;
-  let districtIndex = 0;
+  const GRID_COUNT = 72;
+  const CHUNK_SIZE = 18;
+  const GRID_START = -283.5;
+  const STEP = 8.0;
+  const HOUSE_WIDTH = 6.25;
+  const HOUSE_DEPTH = 6.3;
+  const STORY_HEIGHT = 2.82;
+  const protectedColliders = [...colliders];
+  let seed = 917331;
+  const random = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
 
-  for (const [centerX, centerZ] of DENSE_DISTRICT_CENTERS) {
-    let seed = (Math.abs(Math.round(centerX * 11 + centerZ * 17)) + 93821 + districtIndex * 7919) >>> 0;
-    const random = () => {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      return seed / 4294967296;
-    };
-    const yaw = (districtIndex % 4) * (Math.PI / 2);
+  const chunks = new Map();
+  let houseCount = 0;
+  let twoStoryCount = 0;
+  let threeStoryCount = 0;
+
+  // A continuous 72 x 72 grid fills almost the whole compact kingdom.
+  // Each facade is about 6.3 m wide, leaving narrow pedestrian passages.
+  for (let row = 0; row < GRID_COUNT; row += 1) {
+    for (let col = 0; col < GRID_COUNT; col += 1) {
+      const worldX = GRID_START + col * STEP;
+      const worldZ = GRID_START + row * STEP;
+      const riverX = 192 + Math.sin(worldZ * 0.014) * 18 + Math.sin(worldZ * 0.037) * 5;
+      if (Math.abs(worldX - riverX) < 12.5) continue;
+
+      const yaw = row % 2 === 0 ? 0 : Math.PI;
+      const width = HOUSE_WIDTH + random() * 0.45;
+      const depth = HOUSE_DEPTH + random() * 0.4;
+      const intersectsExisting = protectedColliders.some((box) => (
+        worldX + width / 2 + 0.24 > box.minX &&
+        worldX - width / 2 - 0.24 < box.maxX &&
+        worldZ + depth / 2 + 0.24 > box.minZ &&
+        worldZ - depth / 2 - 0.24 < box.maxZ
+      ));
+      if (intersectsExisting || isInsideCircularCollider(worldX, worldZ, 15.5)) continue;
+      if (Math.abs(worldX) > KINGDOM_EDGE - 8 || Math.abs(worldZ) > KINGDOM_EDGE - 8) continue;
+
+      const stories = random() < 0.43 ? 3 : 2;
+      const totalHeight = stories * STORY_HEIGHT;
+      const pitched = random() < 0.13;
+      const balcony = random() < 0.74;
+      const waterTank = random() < 0.52;
+      const roofShed = !waterTank && random() < 0.3;
+      const shop = random() < 0.16;
+      const wallColor = wallPalette[Math.floor(random() * wallPalette.length)];
+      const roofColor = roofPalette[Math.floor(random() * roofPalette.length)];
+      const awningColor = awningPalette[Math.floor(random() * awningPalette.length)];
+      const entryDistance = depth / 2 + 0.82;
+      const frontX = Math.sin(yaw);
+      const frontZ = Math.cos(yaw);
+      const entryX = worldX + frontX * entryDistance;
+      const entryZ = worldZ + frontZ * entryDistance;
+
+      addCollider(worldX, worldZ, width, depth, 0.12);
+      const id = "dense-home-" + (++buildingSerial);
+      interactables.push({
+        id,
+        interiorKey: id,
+        action: "enter",
+        name: shop ? "Casa y comercio del barrio" : "Casa del barrio",
+        x: entryX,
+        z: entryZ,
+        radius: 2.9,
+        entryPosition: { x: entryX, z: entryZ, rotation: yaw },
+        description: getBuildingDescription("Casa del pueblo"),
+        hint: "Presioná E para entrar. Al salir volverás a este pasillo estrecho."
+      });
+
+      const chunkCol = Math.floor(col / CHUNK_SIZE);
+      const chunkRow = Math.floor(row / CHUNK_SIZE);
+      const key = chunkCol + ":" + chunkRow;
+      if (!chunks.has(key)) chunks.set(key, { chunkCol, chunkRow, houses: [] });
+      chunks.get(key).houses.push({
+        col, row, worldX, worldZ, width, depth, stories, totalHeight,
+        yaw, pitched, balcony, waterTank, roofShed, shop, wallColor, roofColor, awningColor
+      });
+      houseCount += 1;
+      if (stories === 3) threeStoryCount += 1;
+      else twoStoryCount += 1;
+    }
+  }
+
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const roofCone = new THREE.ConeGeometry(0.72, 1, 4);
+  const tankGeometry = new THREE.CylinderGeometry(0.65, 0.78, 1.5, 8);
+
+  for (const chunk of chunks.values()) {
+    const minCol = chunk.chunkCol * CHUNK_SIZE;
+    const maxCol = Math.min(GRID_COUNT - 1, minCol + CHUNK_SIZE - 1);
+    const minRow = chunk.chunkRow * CHUNK_SIZE;
+    const maxRow = Math.min(GRID_COUNT - 1, minRow + CHUNK_SIZE - 1);
+    const centerCol = (minCol + maxCol) / 2;
+    const centerRow = (minRow + maxRow) / 2;
+    const centerX = GRID_START + centerCol * STEP;
+    const centerZ = GRID_START + centerRow * STEP;
     const baseY = terrainHeight(centerX, centerZ);
     const district = new THREE.Group();
     district.position.set(centerX, baseY, centerZ);
-    const houses = [];
 
-    for (let row = 0; row < 11; row += 1) {
-      for (let col = 0; col < 11; col += 1) {
-        const localX = (col - 5) * STEP_X + (row % 2 ? 1.5 : -0.4) + (random() - 0.5) * 0.7;
-        const localZ = (row - 5) * STEP_Z + (random() - 0.5) * 0.55;
-        const worldX = centerX + localX * Math.cos(yaw) + localZ * Math.sin(yaw);
-        const worldZ = centerZ - localX * Math.sin(yaw) + localZ * Math.cos(yaw);
-        const riverX = 1920 + Math.sin(worldZ * 0.0014) * 180 + Math.sin(worldZ * 0.0037) * 50;
-        if (Math.abs(worldX - riverX) < 115) continue;
-
-        const width = 9.3 + random() * 1.35;
-        const depth = 8.8 + random() * 1.45;
-        const stories = random() < 0.39 ? 3 : 2;
-        const storyHeight = 3.05;
-        const totalHeight = stories * storyHeight;
-        const groundY = terrainHeight(worldX, worldZ) - baseY;
-        const pitched = random() < 0.16;
-        const balcony = random() < 0.62;
-        const waterTank = random() < 0.38;
-        const roofShed = !waterTank && random() < 0.26;
-        const shop = random() < 0.13;
-        const wallColor = wallPalette[Math.floor(random() * wallPalette.length)];
-        const roofColor = roofPalette[Math.floor(random() * roofPalette.length)];
-        const entryDistance = depth / 2 + 2.0;
-        const entryX = worldX + Math.sin(yaw) * entryDistance;
-        const entryZ = worldZ + Math.cos(yaw) * entryDistance;
-
-        const extentX = Math.abs(Math.cos(yaw)) * width + Math.abs(Math.sin(yaw)) * depth;
-        const extentZ = Math.abs(Math.sin(yaw)) * width + Math.abs(Math.cos(yaw)) * depth;
-        addCollider(worldX, worldZ, extentX + 0.4, extentZ + 0.4, 0.25);
-
-        const id = "dense-home-" + (++buildingSerial);
-        interactables.push({
-          id,
-          interiorKey: id,
-          action: "enter",
-          name: shop ? "Casa y comercio del barrio" : "Casa del barrio",
-          x: entryX,
-          z: entryZ,
-          radius: 4.6,
-          entryPosition: { x: entryX, z: entryZ, rotation: yaw },
-          description: getBuildingDescription("Casa del pueblo"),
-          hint: "Presioná E para entrar. Al salir volverás a este pasillo."
-        });
-
-        houses.push({
-          x: localX, z: localZ, y: groundY, width, depth, stories, storyHeight, totalHeight,
-          yaw, pitched, balcony, waterTank, roofShed, shop, wallColor, roofColor
-        });
-        houseCount += 1;
-      }
-    }
-
-    const windows = [];
-    const bands = [];
-    const balconies = [];
-    const tanks = [];
-    const sheds = [];
-    const awnings = [];
-    const flatRoofHouses = houses.filter((house) => !house.pitched);
+    const houses = chunk.houses.map((house) => ({
+      ...house,
+      x: house.worldX - centerX,
+      z: house.worldZ - centerZ,
+      y: terrainHeight(house.worldX, house.worldZ) - baseY
+    }));
+    const flatHouses = houses.filter((house) => !house.pitched);
     const pitchedHouses = houses.filter((house) => house.pitched);
+    const windowCount = houses.reduce((total, house) => total + house.stories * 2, 0);
+    const bandCount = houses.reduce((total, house) => total + house.stories - 1, 0);
+    const balconyCount = houses.reduce((total, house) => total + (house.balcony ? house.stories - 1 : 0), 0);
+    const tanks = houses.filter((house) => house.waterTank);
+    const sheds = houses.filter((house) => house.roofShed);
+    const awnings = houses.filter((house) => house.shop);
+    const chunkColumns = maxCol - minCol + 1;
+    const chunkRows = maxRow - minRow + 1;
+    const alleyCount = chunkColumns + chunkRows + 2;
 
-    for (const house of houses) {
-      const frontX = Math.sin(house.yaw);
-      const frontZ = Math.cos(house.yaw);
-      const rightX = Math.cos(house.yaw);
-      const rightZ = -Math.sin(house.yaw);
-      const facadeDepth = house.depth / 2 + 0.12;
-
-      for (let floor = 0; floor < house.stories; floor += 1) {
-        const windowY = house.y + floor * house.storyHeight + 2.08;
-        for (const side of [-1, 1]) {
-          windows.push({
-            x: house.x + rightX * side * house.width * 0.25 + frontX * facadeDepth,
-            y: windowY,
-            z: house.z + rightZ * side * house.width * 0.25 + frontZ * facadeDepth,
-            yaw: house.yaw
-          });
-        }
-        if (floor > 0) {
-          bands.push({
-            x: house.x + frontX * facadeDepth,
-            y: house.y + floor * house.storyHeight + 0.28,
-            z: house.z + frontZ * facadeDepth,
-            yaw: house.yaw,
-            width: house.width + 0.35
-          });
-          if (house.balcony && random() < 0.78) {
-            balconies.push({
-              x: house.x + frontX * (house.depth / 2 + 0.68),
-              y: house.y + floor * house.storyHeight + 0.43,
-              z: house.z + frontZ * (house.depth / 2 + 0.68),
-              yaw: house.yaw
-            });
-          }
-        }
-      }
-      if (house.waterTank) tanks.push(house);
-      if (house.roofShed) sheds.push(house);
-      if (house.shop) awnings.push(house);
-    }
-
-    const box = new THREE.BoxGeometry(1, 1, 1);
     const cityWall = createCityInstance(district, box, wallMaterial, houses.length);
     const cityFoundation = createCityInstance(district, box, stoneMaterial, houses.length);
-    const cityFlatRoof = createCityInstance(district, box, roofMaterial, flatRoofHouses.length);
-    const cityPitchedRoof = createCityInstance(district, new THREE.ConeGeometry(0.72, 1, 4), roofMaterial, pitchedHouses.length);
-    const cityParapets = createCityInstance(district, box, stoneMaterial, flatRoofHouses.length * 4);
+    const cityFlatRoof = createCityInstance(district, box, roofMaterial, flatHouses.length);
+    const cityPitchedRoof = createCityInstance(district, roofCone, roofMaterial, pitchedHouses.length);
+    const cityParapets = createCityInstance(district, box, stoneMaterial, flatHouses.length * 4);
     const cityDoors = createCityInstance(district, box, woodMaterial, houses.length);
     const cityDoorFrames = createCityInstance(district, box, stoneMaterial, houses.length);
-    const cityWindowFrames = createCityInstance(district, box, woodMaterial, windows.length);
-    const cityWindows = createCityInstance(district, box, glassMaterial, windows.length);
-    const cityBands = createCityInstance(district, box, stoneMaterial, bands.length);
-    const cityBalconies = createCityInstance(district, box, woodMaterial, balconies.length * 2);
-    const cityTanks = createCityInstance(district, new THREE.CylinderGeometry(0.65, 0.78, 1.5, 8), woodMaterial, tanks.length);
+    const cityWindowFrames = createCityInstance(district, box, woodMaterial, windowCount);
+    const cityWindows = createCityInstance(district, box, glassMaterial, windowCount);
+    const cityBands = createCityInstance(district, box, stoneMaterial, bandCount);
+    const cityBalconies = createCityInstance(district, box, woodMaterial, balconyCount * 2);
+    const cityTanks = createCityInstance(district, tankGeometry, woodMaterial, tanks.length);
     const citySheds = createCityInstance(district, box, wallMaterial, sheds.length);
     const cityAwnings = createCityInstance(district, box, woodMaterial, awnings.length);
-    const cityAlleys = createCityInstance(district, box, alleyMaterial, 22);
+    const cityAlleys = createCityInstance(district, box, alleyMaterial, alleyCount);
+
     let foundationIndex = 0, wallIndex = 0, flatRoofIndex = 0, pitchedRoofIndex = 0;
     let parapetIndex = 0, doorIndex = 0, doorFrameIndex = 0, windowIndex = 0;
     let bandIndex = 0, balconyIndex = 0, tankIndex = 0, shedIndex = 0, awningIndex = 0;
 
     for (const house of houses) {
-      const { x, y, z, width, depth, totalHeight, yaw: houseYaw } = house;
-      const frontX = Math.sin(houseYaw);
-      const frontZ = Math.cos(houseYaw);
-      const rightX = Math.cos(houseYaw);
-      const rightZ = -Math.sin(houseYaw);
-      const facadeZ = depth / 2 + 0.12;
-      setCityInstance(cityFoundation, foundationIndex++, x, y + 0.23, z, width + 0.55, 0.46, depth + 0.55, houseYaw, "#b8c0bd");
-      setCityInstance(cityWall, wallIndex++, x, y + 0.48 + totalHeight / 2, z, width, totalHeight, depth, houseYaw, house.wallColor);
+      const { x, y, z, width, depth, totalHeight, yaw } = house;
+      const frontX = Math.sin(yaw);
+      const frontZ = Math.cos(yaw);
+      const rightX = Math.cos(yaw);
+      const rightZ = -Math.sin(yaw);
+      const facadeDepth = depth / 2 + 0.1;
+      const doorX = x + frontX * facadeDepth;
+      const doorZ = z + frontZ * facadeDepth;
+
+      setCityInstance(cityFoundation, foundationIndex++, x, y + 0.22, z, width + 0.3, 0.44, depth + 0.3, yaw, "#b8c0bd");
+      setCityInstance(cityWall, wallIndex++, x, y + 0.44 + totalHeight / 2, z, width, totalHeight, depth, yaw, house.wallColor);
 
       if (house.pitched) {
-        setCityInstance(cityPitchedRoof, pitchedRoofIndex++, x, y + 0.48 + totalHeight + 1.0, z, width * 0.78, 2.2, depth * 0.78, houseYaw + Math.PI / 4, house.roofColor);
+        setCityInstance(cityPitchedRoof, pitchedRoofIndex++, x, y + 0.44 + totalHeight + 1.0, z, width * 0.82, 2.0, depth * 0.82, yaw + Math.PI / 4, house.roofColor);
       } else {
-        const roofY = y + 0.48 + totalHeight + 0.2;
-        setCityInstance(cityFlatRoof, flatRoofIndex++, x, roofY, z, width + 0.65, 0.4, depth + 0.65, houseYaw, house.roofColor);
+        const roofY = y + 0.44 + totalHeight + 0.18;
+        setCityInstance(cityFlatRoof, flatRoofIndex++, x, roofY, z, width + 0.35, 0.36, depth + 0.35, yaw, house.roofColor);
         const railY = roofY + 0.42;
-        setCityInstance(cityParapets, parapetIndex++, x + frontX * depth / 2, railY, z + frontZ * depth / 2, width + 0.5, 0.72, 0.3, houseYaw, "#d2c5ae");
-        setCityInstance(cityParapets, parapetIndex++, x - frontX * depth / 2, railY, z - frontZ * depth / 2, width + 0.5, 0.72, 0.3, houseYaw, "#d2c5ae");
-        setCityInstance(cityParapets, parapetIndex++, x + Math.cos(houseYaw) * width / 2, railY, z - Math.sin(houseYaw) * width / 2, 0.3, 0.72, depth + 0.5, houseYaw, "#d2c5ae");
-        setCityInstance(cityParapets, parapetIndex++, x - Math.cos(houseYaw) * width / 2, railY, z + Math.sin(houseYaw) * width / 2, 0.3, 0.72, depth + 0.5, houseYaw, "#d2c5ae");
+        setCityInstance(cityParapets, parapetIndex++, x + frontX * depth / 2, railY, z + frontZ * depth / 2, width + 0.2, 0.62, 0.22, yaw, "#d2c5ae");
+        setCityInstance(cityParapets, parapetIndex++, x - frontX * depth / 2, railY, z - frontZ * depth / 2, width + 0.2, 0.62, 0.22, yaw, "#d2c5ae");
+        setCityInstance(cityParapets, parapetIndex++, x + rightX * width / 2, railY, z + rightZ * width / 2, 0.22, 0.62, depth + 0.2, yaw, "#d2c5ae");
+        setCityInstance(cityParapets, parapetIndex++, x - rightX * width / 2, railY, z - rightZ * width / 2, 0.22, 0.62, depth + 0.2, yaw, "#d2c5ae");
       }
 
-      const doorX = x + frontX * facadeZ;
-      const doorZ = z + frontZ * facadeZ;
-      setCityInstance(cityDoorFrames, doorFrameIndex++, doorX, y + 1.38, doorZ, 1.72, 2.86, 0.28, houseYaw, "#d8c7a5");
-      setCityInstance(cityDoors, doorIndex++, doorX + frontX * 0.06, y + 1.27, doorZ + frontZ * 0.06, 1.34, 2.48, 0.14, houseYaw, "#6d432d");
+      setCityInstance(cityDoorFrames, doorFrameIndex++, doorX, y + 1.32, doorZ, 1.2, 2.64, 0.24, yaw, "#d8c7a5");
+      setCityInstance(cityDoors, doorIndex++, doorX + frontX * 0.05, y + 1.25, doorZ + frontZ * 0.05, 0.92, 2.35, 0.12, yaw, "#68412c");
+
       for (let floor = 0; floor < house.stories; floor += 1) {
-        const windowY = y + floor * house.storyHeight + 2.08;
+        const windowY = y + floor * 2.82 + 2.0;
         for (const side of [-1, 1]) {
           const offsetX = side * width * 0.25;
-          const wx = x + rightX * offsetX + frontX * facadeZ;
-          const wz = z + rightZ * offsetX + frontZ * facadeZ;
-          setCityInstance(cityWindowFrames, windowIndex, wx, windowY, wz, 1.48, 1.7, 0.27, houseYaw, "#8e5a38");
-          setCityInstance(cityWindows, windowIndex, wx + frontX * 0.08, windowY, wz + frontZ * 0.08, 1.16, 1.38, 0.12, houseYaw);
+          const wx = x + rightX * offsetX + frontX * facadeDepth;
+          const wz = z + rightZ * offsetX + frontZ * facadeDepth;
+          setCityInstance(cityWindowFrames, windowIndex, wx, windowY, wz, 1.25, 1.45, 0.24, yaw, "#805338");
+          setCityInstance(cityWindows, windowIndex, wx + frontX * 0.07, windowY, wz + frontZ * 0.07, 1.0, 1.18, 0.1, yaw);
           windowIndex += 1;
         }
       }
+
       for (let floor = 1; floor < house.stories; floor += 1) {
-        setCityInstance(cityBands, bandIndex++, doorX, y + floor * house.storyHeight + 0.28, doorZ, width + 0.35, 0.18, 0.16, houseYaw, "#e8d4b7");
+        setCityInstance(cityBands, bandIndex++, doorX, y + floor * 2.82 + 0.25, doorZ, width + 0.2, 0.14, 0.14, yaw, "#e8d4b7");
       }
+
+      if (house.balcony) {
+        for (let floor = 1; floor < house.stories; floor += 1) {
+          const balconyY = y + floor * 2.82 + 0.38;
+          const balconyX = x + frontX * (depth / 2 + 0.45);
+          const balconyZ = z + frontZ * (depth / 2 + 0.45);
+          setCityInstance(cityBalconies, balconyIndex++, balconyX, balconyY, balconyZ, 2.25, 0.14, 0.85, yaw, "#805335");
+          setCityInstance(cityBalconies, balconyIndex++, balconyX + frontX * 0.42, balconyY + 0.42, balconyZ + frontZ * 0.42, 2.25, 0.62, 0.12, yaw, "#bd8b5d");
+        }
+      }
+
       if (house.waterTank) {
-        setCityInstance(cityTanks, tankIndex++, x + rightX * width * 0.25, y + 0.48 + totalHeight + 1.05, z - frontZ * depth * 0.18, 1.35, 1.6, 1.35, houseYaw, "#5b7771");
+        setCityInstance(cityTanks, tankIndex++, x + rightX * width * 0.24, y + 0.44 + totalHeight + 0.95, z - frontZ * depth * 0.18, 1.18, 1.35, 1.18, yaw, "#5b7771");
       }
       if (house.roofShed) {
-        setCityInstance(citySheds, shedIndex++, x - rightX * width * 0.23, y + 0.48 + totalHeight + 1.05, z - frontZ * depth * 0.2, width * 0.3, 1.7, depth * 0.28, houseYaw, "#c0a785");
+        setCityInstance(citySheds, shedIndex++, x - rightX * width * 0.22, y + 0.44 + totalHeight + 0.88, z - frontZ * depth * 0.2, width * 0.28, 1.5, depth * 0.25, yaw, "#c0a785");
       }
       if (house.shop) {
-        setCityInstance(cityAwnings, awningIndex++, doorX + frontX * 0.65, y + 2.55, doorZ + frontZ * 0.65, width * 0.72, 0.22, 1.1, houseYaw, awningPalette[Math.floor(random() * awningPalette.length)]);
+        setCityInstance(cityAwnings, awningIndex++, doorX + frontX * 0.42, y + 2.52, doorZ + frontZ * 0.42, width * 0.72, 0.2, 0.75, yaw, house.awningColor);
       }
-    }
-
-    for (const balcony of balconies) {
-      const frontX = Math.sin(balcony.yaw);
-      const frontZ = Math.cos(balcony.yaw);
-      const balconyFrontX = balcony.x + frontX * 0.62;
-      const balconyFrontZ = balcony.z + frontZ * 0.62;
-      setCityInstance(cityBalconies, balconyIndex++, balcony.x, balcony.y, balcony.z, 3.0, 0.18, 1.25, balcony.yaw, "#805335");
-      setCityInstance(cityBalconies, balconyIndex++, balconyFrontX, balcony.y + 0.56, balconyFrontZ, 3.0, 0.74, 0.14, balcony.yaw, "#bd8b5d");
     }
 
     let alleyIndex = 0;
-    const alleyLength = 11 * STEP_Z + 7;
-    for (let lane = 0; lane <= 10; lane += 1) {
-      const localX = (lane - 5.5) * STEP_X + STEP_X / 2;
-      setCityInstance(cityAlleys, alleyIndex++, localX, 0.035, 0, 1.65, 0.08, alleyLength, yaw, "#92795c");
+    const firstLocalX = GRID_START + minCol * STEP - centerX;
+    const firstLocalZ = GRID_START + minRow * STEP - centerZ;
+    for (let lane = 0; lane <= chunkColumns; lane += 1) {
+      const localX = firstLocalX + (lane - 0.5) * STEP;
+      const worldX = centerX + localX;
+      const y = terrainHeight(worldX, centerZ) - baseY + 0.035;
+      setCityInstance(cityAlleys, alleyIndex++, localX, y, 0, 1.32, 0.07, chunkRows * STEP + 1.32, 0, "#92795c");
     }
-    const crossLength = 11 * STEP_X + 7;
-    for (let lane = 0; lane <= 10; lane += 1) {
-      const localZ = (lane - 5.5) * STEP_Z + STEP_Z / 2;
-      setCityInstance(cityAlleys, alleyIndex++, 0, 0.035, localZ, crossLength, 0.08, 1.65, yaw, "#92795c");
+    for (let lane = 0; lane <= chunkRows; lane += 1) {
+      const localZ = firstLocalZ + (lane - 0.5) * STEP;
+      const worldZ = centerZ + localZ;
+      const y = terrainHeight(centerX, worldZ) - baseY + 0.035;
+      setCityInstance(cityAlleys, alleyIndex++, 0, y, localZ, chunkColumns * STEP + 1.32, 0.07, 1.32, 0, "#92795c");
     }
 
     const instanceChecks = [
@@ -1925,21 +1935,19 @@ function addDenseNeighborhoods() {
     }
     world.add(district);
     cityNeighborhoods.push({ group: district, x: centerX, z: centerZ });
-    districtIndex += 1;
   }
 
-  console.info(`King's Questers: ${houseCount} casas nuevas en ${DENSE_DISTRICT_CENTERS.length} barrios densos.`);
+  console.info("King's Questers: " + houseCount + " casas densas en todo el reino (" +
+    twoStoryCount + " de dos pisos y " + threeStoryCount + " de tres).");
 }
 
 function updateCityNeighborhoodVisibility() {
   const cameraX = camera.position.x;
   const cameraZ = camera.position.z;
   for (const district of cityNeighborhoods) {
-    district.group.visible = Math.hypot(cameraX - district.x, cameraZ - district.z) < 3900;
+    district.group.visible = Math.hypot(cameraX - district.x, cameraZ - district.z) < 520;
   }
 }
-
-
 
 function addEnvironment() {
   addGround();

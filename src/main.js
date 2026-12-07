@@ -2189,21 +2189,25 @@ function addRiftenEnvironment() {
   landmarkGroup.add(canalMouth);
 
   // Muros de contención de piedra a ambos lados del canal.
-  batch.box(-40.0, -0.55, -5, 2.0, 4.2, 332, mats.stone, "#666b68");
-  batch.box(-12.0, -0.55, -5, 2.0, 4.2, 332, mats.stone, "#666b68");
+  // Bancos de piedra discontinuos: cada puente abre un paso real entre barrios.
+  const canalBanks = [[-142,56],[-57.5,96],[47.5,96],[132,56]];
+  for (const [centerZ, length] of canalBanks) {
+    batch.box(-40.0, -0.85, centerZ, 2.0, 3.3, length, mats.stone, "#666b68");
+    batch.box(-12.0, -0.85, centerZ, 2.0, 3.3, length, mats.stone, "#666b68");
+    addCollider(-41.6, centerZ, 1.2, length, 0.3);
+    addCollider(-10.4, centerZ, 1.2, length, 0.3);
+  }
   for (const z of [-145, -70, 5, 80, 140]) {
     for (const side of [-1, 1]) {
       const x = -26 + side * 13.2;
       batch.box(x, -0.3, z, 1.0, 3.5, 2.0, mats.stoneLight, "#817f73");
     }
   }
-  // El canal se puede cruzar por puentes; el borde de agua bloquea los laterales.
+  // El canal se puede cruzar por tres puentes; el agua bloquea solo los tramos intermedios.
   for (const z of [-110, -5, 100]) addRiftenBridge(batch, z);
   for (const [centerZ, length] of [[-143,54],[-57.5,93],[47.5,93],[133,54]]) {
     addCollider(-26, centerZ, 24, length, 0.12);
   }
-  addCollider(-41.6, -5, 1.2, 325, 0.3);
-  addCollider(-10.4, -5, 1.2, 325, 0.3);
 
   // Murallas de la ciudad y puerta norte abierta.
   const wallMat = mats.stone;
@@ -2248,6 +2252,7 @@ function addRiftenEnvironment() {
   road(25, 145, 112, 174, 5.0, mats.stone);
   road(-61, -160, -61, 133, 5.0, mats.wood, 0.12);
   road(-48, -160, -48, 133, 3.4, mats.wood, 0.12);
+  road(-4, -160, -4, 133, 3.4, mats.stone, 0.12);
   road(-145, -143, -49, -143, 4.0, mats.wood);
   road(-172, -78, -48, -78, 3.8, mats.wood);
   road(-174, -10, -43, -10, 4.3, mats.wood);

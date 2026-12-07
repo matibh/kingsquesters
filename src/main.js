@@ -784,7 +784,7 @@ function getBuildingDescription(name) {
 
 function addCastle() {
   const castle = new THREE.Group();
-  castle.position.set(0, terrainHeight(0, CASTLE_CENTER_Z), CASTLE_CENTER_Z);
+  castle.position.set(CASTLE_CENTER_X, terrainHeight(CASTLE_CENTER_X, CASTLE_CENTER_Z), CASTLE_CENTER_Z);
   world.add(castle);
 
   const gold = material("#f2c34e", 0.55);
@@ -873,22 +873,22 @@ function addCastle() {
   }
 
   mergeStaticMeshes(castle);
-  castle.scale.setScalar(8.4);
-  addCollider(0, CASTLE_CENTER_Z, 258, 228, 3.0);
+  castle.scale.setScalar(7.0);
+  addCollider(CASTLE_CENTER_X, CASTLE_CENTER_Z, 230, 205, 4.0);
   interactables.push({
     id: "castle",
     interiorKey: "castle",
     action: "enter",
     name: "Castillo real",
-    x: 0,
-    z: -275,
-    entryPosition: { x: 0, z: -275, rotation: Math.PI },
-    radius: 18,
+    x: CASTLE_CENTER_X,
+    z: -34,
+    entryPosition: { x: CASTLE_CENTER_X, z: -34, rotation: Math.PI },
+    radius: 13,
     description: "La fortaleza monumental de Albor. Sus torres dominan la ciudad y su gran salón alberga el trono, el consejo y las audiencias del reino.",
     hint: "Presioná E para entrar al castillo. Al salir volverás a su puerta."
   });
 
-  const courtyard = addMesh(world, new THREE.BoxGeometry(186, 0.14, 60), mats.pathDark, { x: 0, y: -0.035, z: CASTLE_CENTER_Z + 153 });
+  const courtyard = addMesh(world, new THREE.BoxGeometry(155, 0.14, 50), mats.pathDark, { x: CASTLE_CENTER_X, y: -0.035, z: CASTLE_CENTER_Z + 127.5 });
   courtyard.castShadow = false;
 }
 function addWallsAndGate() {
@@ -1167,7 +1167,7 @@ function addTreeAltar() {
 
 function addGrandCathedral() {
   const cathedral = new THREE.Group();
-  cathedral.position.set(0, terrainHeight(0, CATHEDRAL_CENTER_Z), CATHEDRAL_CENTER_Z);
+  cathedral.position.set(CATHEDRAL_CENTER_X, terrainHeight(CATHEDRAL_CENTER_X, CATHEDRAL_CENTER_Z), CATHEDRAL_CENTER_Z);
   world.add(cathedral);
 
   const paleStone = material("#d7ded8", 0.92);
@@ -1255,29 +1255,26 @@ function addGrandCathedral() {
   addMesh(cathedral, new THREE.BoxGeometry(88, 0.24, 34), mats.pathDark, { x: 0, y: 0.15, z: -76 });
 
   mergeStaticMeshes(cathedral);
-  cathedral.scale.setScalar(3);
-  addCollider(0, CATHEDRAL_CENTER_Z, 378, 396, 7.5);
+  cathedral.scale.setScalar(2.35);
+  addCollider(CATHEDRAL_CENTER_X, CATHEDRAL_CENTER_Z, 296, 310, 6.0);
   interactables.push({
     id: "grand-cathedral",
     interiorKey: "grand-cathedral",
     action: "enter",
     name: "Gran Catedral de Albor",
-    x: 0,
-    z: 468,
-    entryPosition: { x: 0, z: 468, rotation: 0 },
-    radius: 22,
+    x: CATHEDRAL_CENTER_X,
+    z: -57,
+    entryPosition: { x: CATHEDRAL_CENTER_X, z: -57, rotation: 0 },
+    radius: 14,
     description: "La Gran Catedral domina el horizonte del reino. Sus torres gemelas, vitrales y nave monumental son el corazón espiritual de Albor.",
     hint: "Presioná E para entrar. Al salir volverás a la escalinata de la catedral."
   });
 }
 
 function addCeremonialBoulevard() {
-  // Dos avenidas flanquean el árbol sagrado y unen ambas entradas monumentales.
-  for (const side of [-1, 1]) {
-    addRoadStrip(side * 78, -275, side * 78, 468, 14, false);
-  }
-  addRoadStrip(-78, -275, 78, -275, 22, false);
-  addRoadStrip(-78, 468, 78, 468, 22, false);
+  addRoadStrip(CASTLE_CENTER_X, -34, -28, -28, 5.5, false);
+  addRoadStrip(CATHEDRAL_CENTER_X, -57, 28, -28, 5.5, false);
+  addRoadStrip(-28, -28, 28, -28, 4.2, false);
 }
 
 function addGiantTree() {

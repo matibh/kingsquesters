@@ -3012,6 +3012,7 @@ function addRiftenUnderground() {
     const baseY = terrainHeight(surfaceX, surfaceZ);
     const access = new THREE.Group();
     access.position.set(surfaceX, baseY, surfaceZ);
+    access.rotation.y = Math.atan2(tunnelX - surfaceX, tunnelZ - surfaceZ);
     world.add(access);
     // Arco de piedra y boca oscura de la escalera.
     for (const side of [-1, 1]) {
@@ -3026,7 +3027,7 @@ function addRiftenUnderground() {
     addMesh(access, new THREE.BoxGeometry(13.5, 18, 0.5), mats.dark, { x: 0, y: 10, z: 1.6 });
     for (let step = 0; step < 7; step += 1) {
       addMesh(access, new THREE.BoxGeometry(12.5, 1.0, 3.0), mats.stoneLight, {
-        x: 0, y: -1.2 - step * 2.3, z: -2.0 - step * 2.2
+        x: 0, y: -1.2 - step * 2.3, z: 2.0 + step * 2.2
       });
     }
     addMesh(access, new THREE.BoxGeometry(15, 0.5, 2.2), mats.wood, { x: 0, y: 27, z: 0 });

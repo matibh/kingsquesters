@@ -344,6 +344,14 @@ function smoothTerrainStep(edge0, edge1, value) {
   return t * t * (3 - 2 * t);
 }
 
+function worldWalkHeight(x, z) {
+  const dockLevels = [-128, -20, 88];
+  if (x >= -258 && x <= -155 && dockLevels.some((dockZ) => Math.abs(z - dockZ) < 2.9)) return 0.24;
+  if (x >= -162 && x <= -48 && dockLevels.some((dockZ) => Math.abs(z - dockZ) < 2.7)) return 0.18;
+  if (x >= -41 && x <= -11 && [-110, -5, 100].some((bridgeZ) => Math.abs(z - bridgeZ) < 3.15)) return 0.24;
+  return terrainHeight(x, z);
+}
+
 function terrainHeight(x, z) {
   const cityRadius = Math.max(Math.abs(x), Math.abs(z));
   const cityBlend = 1 - smoothTerrainStep(178, 258, cityRadius);
@@ -1533,11 +1541,11 @@ function addVillager(x, z, color, name, message) {
   addMesh(fallbackVisual, new THREE.SphereGeometry(0.14, 7, 6), skinMat, { x: -0.42, y: 0.72, z: 0.02 });
   addMesh(fallbackVisual, new THREE.SphereGeometry(0.14, 7, 6), skinMat, { x: 0.42, y: 0.72, z: 0.02 });
 
-  group.position.y = terrainHeight(villagerX, villagerZ);
+  group.position.y = worldWalkHeight(villagerX, villagerZ);
   villagers.push({
     group,
     fallbackVisual,
-    home: new THREE.Vector3(villagerX, terrainHeight(villagerX, villagerZ), villagerZ),
+    home: new THREE.Vector3(villagerX, worldWalkHeight(villagerX, villagerZ), villagerZ),
     phase: Math.random() * Math.PI * 2,
     radius: 7 + Math.random() * 9,
     animationMixer: null,
@@ -2134,15 +2142,15 @@ function addRiftenMarket(batch, landmarkGroup) {
 function addRiftenBridge(batch, z) {
   const span = 29;
   for (let x = -40; x <= -11; x += 1.25) {
-    batch.box(x, 0.32, z, 1.28, 0.34, 5.7, mats.woodLight, (Math.round(x) % 2) ? "#8b6745" : "#a27e54");
+    batch.box(x, 0.12, z, 1.28, 0.22, 5.7, mats.woodLight, (Math.round(x) % 2) ? "#8b6745" : "#a27e54");
   }
   for (const side of [-1, 1]) {
     const edgeZ = z + side * 2.85;
     for (let x = -40; x <= -11; x += 4.5) {
-      batch.box(x, 1.0, edgeZ, 0.32, 1.45, 0.32, mats.wood, "#4b3525");
+      batch.box(x, 0.88, edgeZ, 0.32, 1.25, 0.32, mats.wood, "#4b3525");
     }
-    batch.box(-25.5, 1.6, edgeZ, span, 0.28, 0.3, mats.woodLight, "#67482e");
-    batch.box(-25.5, 0.53, edgeZ, span, 0.22, 0.3, mats.wood, "#4a3425");
+    batch.box(-25.5, 1.52, edgeZ, span, 0.22, 0.3, mats.woodLight, "#67482e");
+    batch.box(-25.5, 0.36, edgeZ, span, 0.16, 0.3, mats.wood, "#4a3425");
   }
   for (const x of [-38.5, -12.5]) {
     batch.box(x, -0.4, z, 1.1, 2.7, 1.1, mats.wood, "#443426");
@@ -2257,7 +2265,7 @@ function addRiftenEnvironment() {
     }
   }
   // El lago no es suelo: solo se puede caminar por los tres espigones.
-  for (const [centerZ, length] of [[-162.5,59],[-78.5,99],[34,100],[146.5,117]]) {
+  for (const [centerZ, length] of [[-165.5,69],[-74,102],[34,102],[145.5,109]]) {
     addCollider(-280, centerZ, 250, length, 0.15);
   }
   addCollider(-407, 0, 4, 520, 0.2);
@@ -2577,7 +2585,7 @@ function updatePlayer(delta) {
 
     if (!isBlocked(nextX, player.position.z)) player.position.x = nextX;
     if (!isBlocked(player.position.x, nextZ)) player.position.z = nextZ;
-    if (!activeInterior) player.position.y = terrainHeight(player.position.x, player.position.z);
+    if (!activeInterior) player.position.y = worldWalkHeight(player.position.x, player.position.z);
 
     // El GLB mira en sentido opuesto al que espera el controlador: quitamos
     // el giro de 180 grados para que el rey mire hacia donde se desplaza.
@@ -2622,7 +2630,7 @@ function updateVillagers(delta) {
     }
 
     if (targetX !== currentX || targetZ !== currentZ) {
-      villager.group.position.set(targetX, terrainHeight(targetX, targetZ), targetZ);
+      villager.group.position.set(targetX, worldWalkHeight(targetX, targetZ), targetZ);
       const directionX = targetX - currentX;
       const directionZ = targetZ - currentZ;
       villager.group.rotation.y = Math.atan2(directionX, directionZ);

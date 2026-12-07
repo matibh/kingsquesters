@@ -2300,7 +2300,7 @@ function updateCamera(delta) {
 }
 
 
-const INTERACTION_CELL_SIZE = 80;
+const INTERACTION_CELL_SIZE = 32;
 const interactableBuckets = new Map();
 
 function buildInteractableBuckets() {

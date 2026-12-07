@@ -2364,7 +2364,7 @@ function addRiftenEnvironment() {
   // Acceso exterior norte y establos junto al camino de carruajes.
   const northRoadY = terrainHeight(0, -246) + 0.16;
   batch.box(0, northRoadY, -245, 7.0, 0.3, 82, mats.stone, "#777365");
-  batch.box(-39, northRoadY, -286, 72, 0.3, 6.0, mats.stone, "#777365");
+  batch.box(-39, northRoadY, -249, 72, 0.3, 6.0, mats.stone, "#777365");
   addRiftenBuilding(batch, {
     name: "Establos de la Puerta Norte", x: -78, z: -252, width: 22, depth: 16,
     height: 6.3, yaw: Math.PI / 2,

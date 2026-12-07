@@ -49,6 +49,10 @@ const OUTPOST_FLAT_CENTERS = [
   [-551, -589], [486, -627], [475, 475],
   [942, 323], [-646, 646], [-893, -133]
 ];
+const DENSE_DISTRICT_CENTERS = [[-2400,-2400],[-1600,-2400],[-800,-2400],[0,-2400],[800,-2400],[1600,-2400],[2400,-2400],[-2400,-1600],[-1600,-1600],[-800,-1600],[0,-1600],[800,-1600],[2400,-1600],[-2400,-800],[-1600,-800],[-800,-800],[800,-800],[2400,-800],[-2400,0],[-1600,0],[800,0],[1600,0],[2400,0],[-2400,800],[-1600,800],[-800,800],[800,800],[1600,800],[2400,800],[-2400,1600],[-1600,1600],[-800,1600],[0,1600],[800,1600],[1600,1600],[2400,1600],[-2400,2400],[-1600,2400],[-800,2400],[0,2400],[800,2400],[1600,2400],[2400,2400]];
+const cityNeighborhoods = [];
+const colliderBuckets = new Map();
+const COLLIDER_CELL_SIZE = 48;
 let firstPerson = false;
 
 const world = new THREE.Group();
@@ -95,6 +99,115 @@ function makePatternTexture(base, accent, seed = 1) {
   texture.anisotropy = 2;
   return texture;
 }
+
+function makeArchitectureTexture(base, accent, style = "stucco", seed = 1) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = base;
+  ctx.fillRect(0, 0, 256, 256);
+
+  let value = seed >>> 0;
+  const random = () => {
+    value = (value * 1664525 + 1013904223) >>> 0;
+    return value / 4294967296;
+  };
+
+  if (style === "brick" || style === "stone") {
+    const rowHeight = style === "stone" ? 42 : 26;
+    const brickWidth = style === "stone" ? 76 : 54;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 2.4;
+    for (let y = 0, row = 0; y <= 256; y += rowHeight, row += 1) {
+      ctx.globalAlpha = style === "stone" ? 0.34 : 0.24;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(256, y);
+      ctx.stroke();
+      const offset = row % 2 ? brickWidth / 2 : 0;
+      for (let x = -brickWidth + offset; x < 256; x += brickWidth) {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x, y + rowHeight);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 0.1;
+    for (let i = 0; i < 90; i += 1) {
+      ctx.fillStyle = random() > 0.5 ? "#ffffff" : "#382d27";
+      ctx.fillRect(random() * 256, random() * 256, 10 + random() * 34, 2 + random() * 5);
+    }
+  } else if (style === "tiles") {
+    for (let row = 0; row < 11; row += 1) {
+      const y = row * 24;
+      const offset = row % 2 ? 16 : 0;
+      for (let x = -40 + offset; x < 280; x += 32) {
+        ctx.globalAlpha = 0.34;
+        ctx.fillStyle = accent;
+        ctx.beginPath();
+        ctx.roundRect(x + 1, y + 1, 30, 23, 5);
+        ctx.fill();
+        ctx.globalAlpha = 0.13;
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x + 5, y + 4);
+        ctx.quadraticCurveTo(x + 13, y + 1, x + 25, y + 5);
+        ctx.stroke();
+      }
+    }
+  } else if (style === "wood") {
+    for (let x = 0; x <= 256; x += 32) {
+      ctx.globalAlpha = 0.22;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, 256);
+      ctx.stroke();
+      ctx.globalAlpha = 0.12;
+      ctx.strokeStyle = "#fff0cc";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + 4, 0);
+      ctx.bezierCurveTo(x + 12, 80, x - 5, 170, x + 3, 256);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 34; i += 1) {
+      ctx.globalAlpha = 0.14;
+      ctx.fillStyle = accent;
+      ctx.fillRect(random() * 256, random() * 256, 1 + random() * 2, 8 + random() * 30);
+    }
+  } else {
+    ctx.globalAlpha = 0.12;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1;
+    for (let y = 0; y < 256; y += 64) {
+      ctx.beginPath();
+      ctx.moveTo(0, y + random() * 8);
+      ctx.lineTo(256, y + random() * 8);
+      ctx.stroke();
+    }
+  }
+
+  ctx.globalAlpha = 0.1;
+  for (let i = 0; i < 1500; i += 1) {
+    ctx.fillStyle = random() > 0.5 ? "#ffffff" : "#201b16";
+    const size = 0.5 + random() * 2.4;
+    ctx.fillRect(random() * 256, random() * 256, size, size);
+  }
+  ctx.globalAlpha = 1;
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(1.4, 1.4);
+  texture.anisotropy = 4;
+  return texture;
+}
+
+
 const material = (color, roughness = 1) => new THREE.MeshStandardMaterial({ color, roughness });
 const mats = {
   grass: material("#4d9b43"),
@@ -122,7 +235,14 @@ mats.grass.map = makePatternTexture("#4d9b43", "#c4e879", 17);
 mats.path.map = makePatternTexture("#d1ad73", "#fff0bd", 29);
 mats.stone.map = makePatternTexture("#778c9b", "#dce5e8", 41);
 mats.wood.map = makePatternTexture("#754326", "#d18a45", 53);
-mats.roof.map = makePatternTexture("#c84632", "#ff9a58", 67);
+mats.roof.map = makeArchitectureTexture("#c84632", "#713326", "tiles", 67);
+mats.stone.map = makeArchitectureTexture("#778c9b", "#3e5969", "stone", 41);
+mats.stoneLight.map = makeArchitectureTexture("#d1d9d5", "#83918e", "stone", 42);
+mats.wood.map = makeArchitectureTexture("#754326", "#3d2719", "wood", 53);
+mats.woodLight.map = makeArchitectureTexture("#bd7b3d", "#58371f", "wood", 54);
+mats.roofBlue.map = makeArchitectureTexture("#315fbd", "#1c376c", "tiles", 68);
+mats.plaster.map = makeArchitectureTexture("#f1d18d", "#aa8157", "stucco", 69);
+mats.plasterGold.map = makeArchitectureTexture("#f2c64d", "#a77a20", "stucco", 70);
 
 function addMesh(parent, geometry, mat, position, rotation) {
   const mesh = new THREE.Mesh(geometry, mat);
@@ -177,13 +297,33 @@ function mergeStaticMeshes(group) {
   }
 }
 
+function colliderCellKey(x, z) {
+  return Math.floor(x / COLLIDER_CELL_SIZE) + ":" + Math.floor(z / COLLIDER_CELL_SIZE);
+}
+
+function indexCollider(collider) {
+  const minCellX = Math.floor(collider.minX / COLLIDER_CELL_SIZE);
+  const maxCellX = Math.floor(collider.maxX / COLLIDER_CELL_SIZE);
+  const minCellZ = Math.floor(collider.minZ / COLLIDER_CELL_SIZE);
+  const maxCellZ = Math.floor(collider.maxZ / COLLIDER_CELL_SIZE);
+  for (let cellX = minCellX; cellX <= maxCellX; cellX += 1) {
+    for (let cellZ = minCellZ; cellZ <= maxCellZ; cellZ += 1) {
+      const key = cellX + ":" + cellZ;
+      if (!colliderBuckets.has(key)) colliderBuckets.set(key, []);
+      colliderBuckets.get(key).push(collider);
+    }
+  }
+}
+
 function addCollider(x, z, width, depth, padding = 0.65) {
-  colliders.push({
+  const collider = {
     minX: x - width / 2 - padding,
     maxX: x + width / 2 + padding,
     minZ: z - depth / 2 - padding,
     maxZ: z + depth / 2 + padding
-  });
+  };
+  colliders.push(collider);
+  indexCollider(collider);
 }
 
 function addCircularCollider(x, z, radius) {
@@ -209,6 +349,9 @@ function terrainHeight(x, z) {
   let outpostWeight = 0;
   for (const [centerX, centerZ] of OUTPOST_FLAT_CENTERS) {
     outpostWeight = Math.max(outpostWeight, 1 - smoothTerrainStep(42, 82, Math.hypot(x - centerX, z - centerZ)));
+  }
+  for (const [centerX, centerZ] of DENSE_DISTRICT_CENTERS) {
+    outpostWeight = Math.max(outpostWeight, 1 - smoothTerrainStep(175, 255, Math.hypot(x - centerX, z - centerZ)));
   }
   const flatWeight = Math.max(
     1 - smoothTerrainStep(340, 480, townDistance),
@@ -541,8 +684,12 @@ function getHouseMaterial(color, type) {
   if (houseMaterialCache.has(key)) return houseMaterialCache.get(key);
   let seed = 0;
   for (let i = 0; i < key.length; i += 1) seed = (seed * 31 + key.charCodeAt(i)) >>> 0;
-  const texture = makePatternTexture(color, type === "roof" ? "#ffffff" : "#5b3927", seed);
-  texture.repeat.set(type === "roof" ? 1.5 : 2.2, type === "roof" ? 1.5 : 2.2);
+  const texture = makeArchitectureTexture(
+    color,
+    type === "roof" ? "#533027" : "#6a5140",
+    type === "roof" ? "tiles" : "brick",
+    seed
+  );
   const mat = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.96 });
   houseMaterialCache.set(key, mat);
   return mat;
@@ -1419,7 +1566,7 @@ function addVillager(x, z, color, name, message) {
     fallbackVisual,
     home: new THREE.Vector3(villagerX, terrainHeight(villagerX, villagerZ), villagerZ),
     phase: Math.random() * Math.PI * 2,
-    radius: 3.6 + Math.random() * 2.2,
+    radius: 16 + Math.random() * 17,
     animationMixer: null,
     modelPath: null
   });
@@ -1513,6 +1660,290 @@ function leaveInterior() {
   activeInterior = null;
   locationName.textContent = "Exterior del reino";
 }
+
+
+function createCityInstance(parent, geometry, mat, count) {
+  if (count <= 0) return null;
+  const mesh = new THREE.InstancedMesh(geometry, mat, count);
+  mesh.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+  mesh.frustumCulled = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+function setCityInstance(mesh, index, x, y, z, sx, sy, sz, yaw = 0, color = null) {
+  if (!mesh) return;
+  const dummy = setCityInstance.dummy || (setCityInstance.dummy = new THREE.Object3D());
+  dummy.position.set(x, y, z);
+  dummy.rotation.set(0, yaw, 0);
+  dummy.scale.set(sx, sy, sz);
+  dummy.updateMatrix();
+  mesh.setMatrixAt(index, dummy.matrix);
+  if (color) mesh.setColorAt(index, new THREE.Color(color));
+}
+
+function addDenseNeighborhoods() {
+  const wallTexture = makeArchitectureTexture("#f1e6d2", "#8b7056", "brick", 4001);
+  const roofTexture = makeArchitectureTexture("#e4c5a1", "#8c4b35", "tiles", 4002);
+  const woodTexture = makeArchitectureTexture("#b8895a", "#4c3121", "wood", 4003);
+  const stoneTexture = makeArchitectureTexture("#c9cec9", "#718088", "stone", 4004);
+  const wallMaterial = new THREE.MeshStandardMaterial({ map: wallTexture, roughness: 0.94 });
+  const roofMaterial = new THREE.MeshStandardMaterial({ map: roofTexture, roughness: 0.92 });
+  const woodMaterial = new THREE.MeshStandardMaterial({ map: woodTexture, roughness: 0.9 });
+  const stoneMaterial = new THREE.MeshStandardMaterial({ map: stoneTexture, roughness: 0.97 });
+  const glassMaterial = new THREE.MeshStandardMaterial({
+    color: "#243c4a", roughness: 0.22, metalness: 0.12,
+    emissive: "#122a3a", emissiveIntensity: 0.12
+  });
+  const alleyMaterial = new THREE.MeshStandardMaterial({
+    color: "#9d8567", map: makePatternTexture("#9d8567", "#d9c29b", 4010), roughness: 1
+  });
+
+  const wallPalette = ["#d6b98d", "#c58f79", "#b9c3a7", "#e0cda9", "#b9a9a0", "#d7a66f", "#aabac0", "#d5c0b7"];
+  const roofPalette = ["#a94c3c", "#75483f", "#53677a", "#8b5a42", "#6b6e67", "#a66b42"];
+  const awningPalette = ["#b73e37", "#d8a843", "#477c9d", "#718b55"];
+
+  const HOUSE_COUNT_PER_DISTRICT = 11 * 11;
+  const STEP_X = 13.45;
+  const STEP_Z = 13.65;
+  const totalHomes = DENSE_DISTRICT_CENTERS.length * HOUSE_COUNT_PER_DISTRICT;
+  const woodWindowsCount = 2 * (2 * HOUSE_COUNT_PER_DISTRICT) * DENSE_DISTRICT_CENTERS.length +
+    HOUSE_COUNT_PER_DISTRICT * DENSE_DISTRICT_CENTERS.length;
+  void woodWindowsCount;
+
+  let houseCount = 0;
+  let districtIndex = 0;
+
+  for (const [centerX, centerZ] of DENSE_DISTRICT_CENTERS) {
+    let seed = (Math.abs(Math.round(centerX * 11 + centerZ * 17)) + 93821 + districtIndex * 7919) >>> 0;
+    const random = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const yaw = (districtIndex % 4) * (Math.PI / 2);
+    const baseY = terrainHeight(centerX, centerZ);
+    const district = new THREE.Group();
+    district.position.set(centerX, baseY, centerZ);
+    const houses = [];
+
+    for (let row = 0; row < 11; row += 1) {
+      for (let col = 0; col < 11; col += 1) {
+        const localX = (col - 5) * STEP_X + (row % 2 ? 1.5 : -0.4) + (random() - 0.5) * 0.7;
+        const localZ = (row - 5) * STEP_Z + (random() - 0.5) * 0.55;
+        const worldX = centerX + localX * Math.cos(yaw) + localZ * Math.sin(yaw);
+        const worldZ = centerZ - localX * Math.sin(yaw) + localZ * Math.cos(yaw);
+        const riverX = 1920 + Math.sin(worldZ * 0.0014) * 180 + Math.sin(worldZ * 0.0037) * 50;
+        if (Math.abs(worldX - riverX) < 115) continue;
+
+        const width = 9.3 + random() * 1.35;
+        const depth = 8.8 + random() * 1.45;
+        const stories = random() < 0.39 ? 3 : 2;
+        const storyHeight = 3.05;
+        const totalHeight = stories * storyHeight;
+        const groundY = terrainHeight(worldX, worldZ) - baseY;
+        const pitched = random() < 0.16;
+        const balcony = random() < 0.62;
+        const waterTank = random() < 0.38;
+        const roofShed = !waterTank && random() < 0.26;
+        const shop = random() < 0.13;
+        const wallColor = wallPalette[Math.floor(random() * wallPalette.length)];
+        const roofColor = roofPalette[Math.floor(random() * roofPalette.length)];
+        const entryDistance = depth / 2 + 2.0;
+        const entryX = worldX + Math.sin(yaw) * entryDistance;
+        const entryZ = worldZ + Math.cos(yaw) * entryDistance;
+
+        const extentX = Math.abs(Math.cos(yaw)) * width + Math.abs(Math.sin(yaw)) * depth;
+        const extentZ = Math.abs(Math.sin(yaw)) * width + Math.abs(Math.cos(yaw)) * depth;
+        addCollider(worldX, worldZ, extentX + 0.4, extentZ + 0.4, 0.25);
+
+        const id = "dense-home-" + (++buildingSerial);
+        interactables.push({
+          id,
+          interiorKey: id,
+          action: "enter",
+          name: shop ? "Casa y comercio del barrio" : "Casa del barrio",
+          x: entryX,
+          z: entryZ,
+          radius: 4.6,
+          entryPosition: { x: entryX, z: entryZ, rotation: yaw },
+          description: getBuildingDescription("Casa del pueblo"),
+          hint: "Presioná E para entrar. Al salir volverás a este pasillo."
+        });
+
+        houses.push({
+          x: localX, z: localZ, y: groundY, width, depth, stories, storyHeight, totalHeight,
+          yaw, pitched, balcony, waterTank, roofShed, shop, wallColor, roofColor
+        });
+        houseCount += 1;
+      }
+    }
+
+    const windows = [];
+    const bands = [];
+    const balconies = [];
+    const tanks = [];
+    const sheds = [];
+    const awnings = [];
+    const flatRoofHouses = houses.filter((house) => !house.pitched);
+    const pitchedHouses = houses.filter((house) => house.pitched);
+
+    for (const house of houses) {
+      const frontX = Math.sin(house.yaw);
+      const frontZ = Math.cos(house.yaw);
+      const rightX = Math.cos(house.yaw);
+      const rightZ = -Math.sin(house.yaw);
+      const facadeDepth = house.depth / 2 + 0.12;
+
+      for (let floor = 0; floor < house.stories; floor += 1) {
+        const windowY = house.y + floor * house.storyHeight + 2.08;
+        for (const side of [-1, 1]) {
+          windows.push({
+            x: house.x + rightX * side * house.width * 0.25 + frontX * facadeDepth,
+            y: windowY,
+            z: house.z + rightZ * side * house.width * 0.25 + frontZ * facadeDepth,
+            yaw: house.yaw
+          });
+        }
+        if (floor > 0) {
+          bands.push({
+            x: house.x + frontX * facadeDepth,
+            y: house.y + floor * house.storyHeight + 0.28,
+            z: house.z + frontZ * facadeDepth,
+            yaw: house.yaw,
+            width: house.width + 0.35
+          });
+          if (house.balcony && random() < 0.78) {
+            balconies.push({
+              x: house.x + frontX * (house.depth / 2 + 0.68),
+              y: house.y + floor * house.storyHeight + 0.43,
+              z: house.z + frontZ * (house.depth / 2 + 0.68),
+              yaw: house.yaw
+            });
+          }
+        }
+      }
+      if (house.waterTank) tanks.push(house);
+      if (house.roofShed) sheds.push(house);
+      if (house.shop) awnings.push(house);
+    }
+
+    const box = new THREE.BoxGeometry(1, 1, 1);
+    const cityWall = createCityInstance(district, box, wallMaterial, houses.length);
+    const cityFoundation = createCityInstance(district, box, stoneMaterial, houses.length);
+    const cityFlatRoof = createCityInstance(district, box, roofMaterial, flatRoofHouses.length);
+    const cityPitchedRoof = createCityInstance(district, new THREE.ConeGeometry(0.72, 1, 4), roofMaterial, pitchedHouses.length);
+    const cityParapets = createCityInstance(district, box, stoneMaterial, flatRoofHouses.length * 4);
+    const cityDoors = createCityInstance(district, box, woodMaterial, houses.length);
+    const cityDoorFrames = createCityInstance(district, box, stoneMaterial, houses.length);
+    const cityWindowFrames = createCityInstance(district, box, woodMaterial, windows.length);
+    const cityWindows = createCityInstance(district, box, glassMaterial, windows.length);
+    const cityBands = createCityInstance(district, box, stoneMaterial, bands.length);
+    const cityBalconies = createCityInstance(district, box, woodMaterial, balconies.length * 2);
+    const cityTanks = createCityInstance(district, new THREE.CylinderGeometry(0.65, 0.78, 1.5, 8), woodMaterial, tanks.length);
+    const citySheds = createCityInstance(district, box, wallMaterial, sheds.length);
+    const cityAwnings = createCityInstance(district, box, woodMaterial, awnings.length);
+    const cityAlleys = createCityInstance(district, box, alleyMaterial, 22);
+    let foundationIndex = 0, wallIndex = 0, flatRoofIndex = 0, pitchedRoofIndex = 0;
+    let parapetIndex = 0, doorIndex = 0, doorFrameIndex = 0, windowIndex = 0;
+    let bandIndex = 0, balconyIndex = 0, tankIndex = 0, shedIndex = 0, awningIndex = 0;
+
+    for (const house of houses) {
+      const { x, y, z, width, depth, totalHeight, yaw: houseYaw } = house;
+      const frontX = Math.sin(houseYaw);
+      const frontZ = Math.cos(houseYaw);
+      const rightX = Math.cos(houseYaw);
+      const rightZ = -Math.sin(houseYaw);
+      const facadeZ = depth / 2 + 0.12;
+      setCityInstance(cityFoundation, foundationIndex++, x, y + 0.23, z, width + 0.55, 0.46, depth + 0.55, houseYaw, "#b8c0bd");
+      setCityInstance(cityWall, wallIndex++, x, y + 0.48 + totalHeight / 2, z, width, totalHeight, depth, houseYaw, house.wallColor);
+
+      if (house.pitched) {
+        setCityInstance(cityPitchedRoof, pitchedRoofIndex++, x, y + 0.48 + totalHeight + 1.0, z, width * 0.78, 2.2, depth * 0.78, houseYaw + Math.PI / 4, house.roofColor);
+      } else {
+        const roofY = y + 0.48 + totalHeight + 0.2;
+        setCityInstance(cityFlatRoof, flatRoofIndex++, x, roofY, z, width + 0.65, 0.4, depth + 0.65, houseYaw, house.roofColor);
+        const railY = roofY + 0.42;
+        setCityInstance(cityParapets, parapetIndex++, x, railY, z + Math.cos(houseYaw) * depth / 2, width + 0.5, 0.72, 0.3, houseYaw, "#d2c5ae");
+        setCityInstance(cityParapets, parapetIndex++, x, railY, z - Math.cos(houseYaw) * depth / 2, width + 0.5, 0.72, 0.3, houseYaw, "#d2c5ae");
+        setCityInstance(cityParapets, parapetIndex++, x + Math.cos(houseYaw) * width / 2, railY, z - Math.sin(houseYaw) * width / 2, 0.3, 0.72, depth + 0.5, houseYaw, "#d2c5ae");
+        setCityInstance(cityParapets, parapetIndex++, x - Math.cos(houseYaw) * width / 2, railY, z + Math.sin(houseYaw) * width / 2, 0.3, 0.72, depth + 0.5, houseYaw, "#d2c5ae");
+      }
+
+      const doorX = x + frontX * facadeZ;
+      const doorZ = z + frontZ * facadeZ;
+      setCityInstance(cityDoorFrames, doorFrameIndex++, doorX, y + 1.38, doorZ, 1.72, 2.86, 0.28, houseYaw, "#d8c7a5");
+      setCityInstance(cityDoors, doorIndex++, doorX + frontX * 0.06, y + 1.27, doorZ + frontZ * 0.06, 1.34, 2.48, 0.14, houseYaw, "#6d432d");
+      for (let floor = 0; floor < house.stories; floor += 1) {
+        const windowY = y + floor * house.storyHeight + 2.08;
+        for (const side of [-1, 1]) {
+          const offsetX = side * width * 0.25;
+          const wx = x + rightX * offsetX + frontX * facadeZ;
+          const wz = z + rightZ * offsetX + frontZ * facadeZ;
+          setCityInstance(cityWindowFrames, windowIndex, wx, windowY, wz, 1.48, 1.7, 0.27, houseYaw, "#8e5a38");
+          setCityInstance(cityWindows, windowIndex, wx + frontX * 0.08, windowY, wz + frontZ * 0.08, 1.16, 1.38, 0.12, houseYaw);
+          windowIndex += 1;
+        }
+      }
+      for (let floor = 1; floor < house.stories; floor += 1) {
+        setCityInstance(cityBands, bandIndex++, doorX, y + floor * house.storyHeight + 0.28, doorZ, width + 0.35, 0.18, 0.16, houseYaw, "#e8d4b7");
+      }
+      if (house.balcony) {
+        for (let floor = 1; floor < house.stories; floor += 1) {
+          if (random() >= 0.78) continue;
+          const balconyY = y + floor * house.storyHeight + 0.43;
+          const balconyZ = z + frontZ * (depth / 2 + 0.68);
+          const balconyX = x + frontX * (depth / 2 + 0.68);
+          const balconyFrontX = balconyX + frontX * 0.62;
+          const balconyFrontZ = balconyZ + frontZ * 0.62;
+          setCityInstance(cityBalconies, balconyIndex++, balconyX, balconyY, balconyZ, 3.0, 0.18, 1.25, houseYaw, "#805335");
+          setCityInstance(cityBalconies, balconyIndex++, balconyFrontX, balconyY + 0.56, balconyFrontZ, 3.0, 0.74, 0.14, houseYaw, "#bd8b5d");
+        }
+      }
+      if (house.waterTank) {
+        setCityInstance(cityTanks, tankIndex++, x + rightX * width * 0.25, y + 0.48 + totalHeight + 1.05, z - frontZ * depth * 0.18, 1.35, 1.6, 1.35, houseYaw, "#5b7771");
+      }
+      if (house.roofShed) {
+        setCityInstance(citySheds, shedIndex++, x - rightX * width * 0.23, y + 0.48 + totalHeight + 1.05, z - frontZ * depth * 0.2, width * 0.3, 1.7, depth * 0.28, houseYaw, "#c0a785");
+      }
+      if (house.shop) {
+        setCityInstance(cityAwnings, awningIndex++, doorX + frontX * 0.65, y + 2.55, doorZ + frontZ * 0.65, width * 0.72, 0.22, 1.1, houseYaw, awningPalette[Math.floor(random() * awningPalette.length)]);
+      }
+    }
+
+    let alleyIndex = 0;
+    const alleyLength = 11 * STEP_Z + 7;
+    for (let lane = 0; lane <= 10; lane += 1) {
+      const localX = (lane - 5.5) * STEP_X + STEP_X / 2;
+      setCityInstance(cityAlleys, alleyIndex++, localX, 0.035, 0, 1.65, 0.08, alleyLength, yaw, "#92795c");
+    }
+    const crossLength = 11 * STEP_X + 7;
+    for (let lane = 0; lane <= 10; lane += 1) {
+      const localZ = (lane - 5.5) * STEP_Z + STEP_Z / 2;
+      setCityInstance(cityAlleys, alleyIndex++, 0, 0.035, localZ, crossLength, 0.08, 1.65, yaw, "#92795c");
+    }
+
+    for (const mesh of district.children) {
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+    world.add(district);
+    cityNeighborhoods.push({ group: district, x: centerX, z: centerZ });
+    districtIndex += 1;
+  }
+
+  console.info(`King's Questers: ${houseCount} casas nuevas en ${DENSE_DISTRICT_CENTERS.length} barrios densos.`);
+}
+
+function updateCityNeighborhoodVisibility() {
+  const cameraX = camera.position.x;
+  const cameraZ = camera.position.z;
+  for (const district of cityNeighborhoods) {
+    district.group.visible = Math.hypot(cameraX - district.x, cameraZ - district.z) < 3900;
+  }
+}
+
+
 
 function addEnvironment() {
   addGround();
@@ -1625,6 +2056,7 @@ function addEnvironment() {
 
   // Outlying hamlets, forest belts and the wildlands beyond the old town.
   addOuterWildlands();
+  addDenseNeighborhoods();
   addRoadStrip(-44, 57, -135, 155, 5.2);
   addRoadStrip(44, 57, 125, 125, 5.2);
   addRoadStrip(44, -39, 128, -155, 5.2);
@@ -1818,7 +2250,8 @@ function updatePlayer(delta) {
 function isVillagerPositionBlocked(x, z) {
   if (x < -KINGDOM_EDGE + 25 || x > KINGDOM_EDGE - 25 || z < -KINGDOM_EDGE + 25 || z > KINGDOM_EDGE - 25) return true;
   if (isInsideCircularCollider(x, z, 0.6)) return true;
-  return colliders.some((box) => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ);
+  const nearby = colliderBuckets.get(colliderCellKey(x, z)) || [];
+  return nearby.some((box) => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ);
 }
 
 function updateVillagers(delta) {
@@ -1826,16 +2259,24 @@ function updateVillagers(delta) {
     villager.phase += delta * 0.35;
     const nextX = villager.home.x + Math.sin(villager.phase) * villager.radius;
     const nextZ = villager.home.z + Math.cos(villager.phase * 0.7) * villager.radius * 0.55;
+    const currentX = villager.group.position.x;
+    const currentZ = villager.group.position.z;
+    let targetX = currentX;
+    let targetZ = currentZ;
 
     if (!isVillagerPositionBlocked(nextX, nextZ)) {
-      villager.group.position.x = nextX;
-      villager.group.position.y = terrainHeight(nextX, nextZ);
-      villager.group.position.z = nextZ;
+      targetX = nextX;
+      targetZ = nextZ;
+    } else if (!isVillagerPositionBlocked(nextX, currentZ)) {
+      targetX = nextX;
+    } else if (!isVillagerPositionBlocked(currentX, nextZ)) {
+      targetZ = nextZ;
     }
 
-    const directionX = Math.cos(villager.phase) * villager.radius;
-    const directionZ = -Math.sin(villager.phase * 0.7) * villager.radius * 0.385;
-    if (Math.abs(directionX) + Math.abs(directionZ) > 0.001) {
+    if (targetX !== currentX || targetZ !== currentZ) {
+      villager.group.position.set(targetX, terrainHeight(targetX, targetZ), targetZ);
+      const directionX = targetX - currentX;
+      const directionZ = targetZ - currentZ;
       villager.group.rotation.y = Math.atan2(directionX, directionZ);
     }
     if (Math.hypot(villager.group.position.x - camera.position.x, villager.group.position.z - camera.position.z) < 1100) {
@@ -1873,10 +2314,39 @@ function updateCamera(delta) {
   camera.lookAt(target);
 }
 
+
+const INTERACTION_CELL_SIZE = 80;
+const interactableBuckets = new Map();
+
+function buildInteractableBuckets() {
+  interactableBuckets.clear();
+  for (const item of interactables) {
+    const key = Math.floor(item.x / INTERACTION_CELL_SIZE) + ":" + Math.floor(item.z / INTERACTION_CELL_SIZE);
+    if (!interactableBuckets.has(key)) interactableBuckets.set(key, []);
+    interactableBuckets.get(key).push(item);
+  }
+}
+
+function nearbyInteractables(x, z) {
+  const cellX = Math.floor(x / INTERACTION_CELL_SIZE);
+  const cellZ = Math.floor(z / INTERACTION_CELL_SIZE);
+  const nearby = [];
+  for (let dx = -1; dx <= 1; dx += 1) {
+    for (let dz = -1; dz <= 1; dz += 1) {
+      const bucket = interactableBuckets.get((cellX + dx) + ":" + (cellZ + dz));
+      if (bucket) nearby.push(...bucket);
+    }
+  }
+  if (exitInteractable) nearby.push(exitInteractable);
+  return nearby;
+}
+
+
+
 function updateNearby() {
   let best = null;
   let bestDistance = Infinity;
-  for (const item of interactables) {
+  for (const item of nearbyInteractables(player.position.x, player.position.z)) {
     const distance = Math.hypot(player.position.x - item.x, player.position.z - item.z);
     if (distance < item.radius && distance < bestDistance) {
       best = item;
@@ -1993,6 +2463,7 @@ function onResize() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
 }
 
+let cityVisibilityTimer = 0;
 function animate() {
   requestAnimationFrame(animate);
   const delta = Math.min(clock.getDelta(), 0.05);
@@ -2001,12 +2472,18 @@ function animate() {
   updateCamera(delta);
   updateNearby();
   updateVillagers(delta);
+  cityVisibilityTimer += delta;
+  if (cityVisibilityTimer > 0.45) {
+    updateCityNeighborhoodVisibility();
+    cityVisibilityTimer = 0;
+  }
   renderer.render(scene, camera);
 }
 
 async function start() {
   addLights();
   addEnvironment();
+  buildInteractableBuckets();
   loadRandomVillagerModels();
   camera.position.set(0, 6.2, 39);
   camera.lookAt(0, 2, 23);

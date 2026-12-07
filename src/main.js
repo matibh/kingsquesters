@@ -19,8 +19,8 @@ const dialogHint = document.querySelector("#dialog-hint");
 const toastElement = document.querySelector("#toast");
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color("#aab9b8");
-scene.fog = new THREE.Fog("#aab9b8", 66, 151);
+scene.background = new THREE.Color("#b9c7c7");
+scene.fog = new THREE.Fog("#b9c7c7", 70, 148);
 
 const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.01, 190);
 const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: "high-performance" });
@@ -56,6 +56,23 @@ const RIFTEN_BASELINE = -18;
 const RIFTEN_TUNNEL_FLOOR = RIFTEN_BASELINE - 34;
 const RIFTEN_TUNNEL_WIDTH = 26;
 const RIFTEN_TUNNEL_HEIGHT = 26;
+const RIFTEN_UNDERGROUND_ACCESS = [
+  {
+    name: "Escalera de la Puerta Norte",
+    surfaceX: 20, surfaceZ: -184, tunnelX: 20, tunnelZ: -146,
+    description: "Una escalera de piedra desciende bajo las murallas y conecta con la antigua red de pasajes de Riften."
+  },
+  {
+    name: "Bajada del Muelle Viejo",
+    surfaceX: -184, surfaceZ: -60, tunnelX: -146, tunnelZ: -60,
+    description: "Una entrada escondida entre almacenes conduce a los túneles de contrabandistas bajo los muelles."
+  },
+  {
+    name: "Pozo de la Fortaleza",
+    surfaceX: 92, surfaceZ: 180, tunnelX: 95, tunnelZ: 142,
+    description: "Un acceso secreto bajo la colina permite salir de la fortaleza directamente a los pasajes antiguos."
+  }
+];
 const CATHEDRAL_CENTER_X = 110;
 const CATHEDRAL_CENTER_Z = 125;
 const OUTPOST_FLAT_CENTERS = [
@@ -400,11 +417,17 @@ function terrainHeight(x, z) {
   // Riften queda encajada en una cuenca; el borde exterior forma colinas.
   const riftenRadius = Math.hypot(x, z);
   const riftenBasin = -18 * (1 - smoothTerrainStep(280, 420, riftenRadius));
-  const riftenRim = Math.exp(-Math.pow((riftenRadius - 448) / 52, 2)) * 8.0;
+  const riftenRim = Math.exp(-Math.pow((riftenRadius - 448) / 52, 2)) * 11.0;
+  const riftenFoothills = (
+    Math.sin(x * 0.018 + z * 0.025) * 3.2 +
+    Math.cos(z * 0.032 - x * 0.021) * 2.4 +
+    Math.sin(x * 0.053) * Math.cos(z * 0.046) * 1.1
+  ) * smoothTerrainStep(205, 265, riftenRadius) *
+    (1 - smoothTerrainStep(380, 475, riftenRadius));
 
   // La fortaleza del Jarl se levanta sobre una meseta rocosa dominante.
   const fortressDistance = Math.hypot(x - 120, z - 151);
-  const fortressPlateau = 76 * (1 - smoothTerrainStep(48, 148, fortressDistance));
+  const fortressPlateau = 76 * (1 - smoothTerrainStep(92, 180, fortressDistance));
   const fortressRidges =
     Math.sin(x * 0.075 + z * 0.042) * 1.6 *
     (1 - smoothTerrainStep(35, 180, fortressDistance));
@@ -416,7 +439,7 @@ function terrainHeight(x, z) {
 
   return (lowRoll + ridge + ridgeLine) * (1 - cityBlend) +
     whiterunElevation + winterholdElevation + winterRidge * Math.max(winterTownBlend, winterCollegeBlend) +
-    riftenBasin + riftenRim + fortressPlateau + fortressRidges +
+    riftenBasin + riftenRim + riftenFoothills + fortressPlateau + fortressRidges +
     greatEscarpment + cliffFoothills -
     westShore * 3.2 * (1 - cityBlend);
 }
@@ -483,7 +506,19 @@ function addGround() {
       const centerX = -half + ((ix + 0.5) / segments) * size;
       const centerZ = -half + ((iz + 0.5) / segments) * size;
       const winterholdSeaGap = centerX > -48 && centerX < 82 && centerZ > -610 && centerZ < -340;
-      if (!winterholdSeaGap) indices.push(a, c, b, b, c, d);
+      const undergroundStairwell = RIFTEN_UNDERGROUND_ACCESS.some((route) => {
+        const dx = route.tunnelX - route.surfaceX;
+        const dz = route.tunnelZ - route.surfaceZ;
+        const lengthSq = dx * dx + dz * dz || 1;
+        const t = THREE.MathUtils.clamp(
+          ((centerX - route.surfaceX) * dx + (centerZ - route.surfaceZ) * dz) / lengthSq,
+          0, 1
+        );
+        const px = route.surfaceX + dx * t;
+        const pz = route.surfaceZ + dz * t;
+        return Math.hypot(centerX - px, centerZ - pz) < 12.2;
+      });
+      if (!winterholdSeaGap && !undergroundStairwell) indices.push(a, c, b, b, c, d);
     }
   }
 
@@ -535,19 +570,19 @@ function addOuterWildlands() {
   const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const forestSpots = [];
   let attempts = 0;
-  while (forestSpots.length < 36 && attempts < 900) {
+  while (forestSpots.length < 148 && attempts < 2400) {
     attempts += 1;
     const angle = random() * Math.PI * 2;
-    const radius = 289 + random() * 5;
+    const radius = 398 + random() * 60;
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
     forestSpots.push({ x, z, scale: 0.72 + random() * 0.22, variant: Math.floor(random() * 4) });
   }
   const forestTrunks = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.23, 0.4, 2.8, 6), mats.trunk, forestSpots.length
+    new THREE.CylinderGeometry(0.55, 0.95, 22, 7), mats.trunk, forestSpots.length
   );
   const forestCanopies = new THREE.InstancedMesh(
-    new THREE.IcosahedronGeometry(1.5, 1),
+    new THREE.IcosahedronGeometry(10, 1),
     new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.96, flatShading: true }),
     forestSpots.length
   );
@@ -555,13 +590,13 @@ function addOuterWildlands() {
   const treeDummy = new THREE.Object3D();
   forestSpots.forEach((spot, i) => {
     const groundY = terrainHeight(spot.x, spot.z);
-    treeDummy.position.set(spot.x, groundY + 1.4 * spot.scale, spot.z);
+    treeDummy.position.set(spot.x, groundY + 11 * spot.scale, spot.z);
     treeDummy.scale.setScalar(spot.scale);
     treeDummy.rotation.set(0, spot.variant * 0.57, 0);
     treeDummy.updateMatrix();
     forestTrunks.setMatrixAt(i, treeDummy.matrix);
-    treeDummy.position.set(spot.x, groundY + 3.25 * spot.scale, spot.z);
-    treeDummy.scale.set(1.45 * spot.scale, 1.65 * spot.scale, 1.45 * spot.scale);
+    treeDummy.position.set(spot.x, groundY + 23 * spot.scale, spot.z);
+    treeDummy.scale.set(1.35 * spot.scale, 1.45 * spot.scale, 1.35 * spot.scale);
     treeDummy.rotation.set(spot.variant * 0.2, spot.variant * 0.63, spot.variant * 0.1);
     treeDummy.updateMatrix();
     forestCanopies.setMatrixAt(i, treeDummy.matrix);
@@ -573,21 +608,21 @@ function addOuterWildlands() {
   world.add(forestTrunks, forestCanopies);
 
   const rocks = new THREE.InstancedMesh(
-    new THREE.DodecahedronGeometry(1, 0), material("#737d79", 0.98), 16
+    new THREE.DodecahedronGeometry(4.8, 0), material("#737d79", 0.98), 64
   );
   const dummy = new THREE.Object3D();
   let index = 0;
   let rockAttempts = 0;
-  while (index < 16 && rockAttempts < 900) {
+  while (index < 64 && rockAttempts < 1800) {
     rockAttempts += 1;
     const angle = random() * Math.PI * 2;
-    const radius = 288 + random() * 7;
+    const radius = 382 + random() * 78;
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
     const height = terrainHeight(x, z);
     if (height < 2.0) continue;
     dummy.position.set(x, height + 0.5, z);
-    const scale = 1.2 + random() * 2.5;
+    const scale = 1.0 + random() * 1.7;
     dummy.scale.set(scale * 1.4, scale, scale);
     dummy.rotation.set(random(), random() * Math.PI, random());
     dummy.updateMatrix();
@@ -598,12 +633,12 @@ function addOuterWildlands() {
   world.add(rocks);
 
   const outposts = [
-    ["Posada del Camino", -62, 0, "#cba77b", "#75483d"],
-    ["Cabaña del Cazador", 62, 0, "#b79a72", "#526346"],
-    ["Aldea del Río", -60, 55, "#d8bd8b", "#527a9d"],
-    ["Atalaya del Este", 60, -55, "#a9b2a8", "#46596a"],
-    ["Aldea del Ocaso", -5, 68, "#d5ad7b", "#9a4d37"],
-    ["Ermita del Bosque", 2, -68, "#c9c4a5", "#566e50"]
+    ["Posada del Camino", -94, 0, "#cba77b", "#75483d"],
+    ["Cabaña del Cazador", 94, 0, "#b79a72", "#526346"],
+    ["Aldea del Río", -67, 67, "#d8bd8b", "#527a9d"],
+    ["Atalaya del Este", 67, -67, "#a9b2a8", "#46596a"],
+    ["Aldea del Ocaso", -12, 94, "#d5ad7b", "#9a4d37"],
+    ["Ermita del Bosque", 12, -94, "#c9c4a5", "#566e50"]
   ];
   for (const [name, x, z, wallColor, roofColor] of outposts) {
     addHouse(name, x, z, wallColor, roofColor, 8, 7, 5.2);
@@ -1776,19 +1811,37 @@ function addDenseNeighborhoods() {
   const roofPalette = ["#a94c3c", "#75483f", "#53677a", "#8b5a42", "#6b6e67", "#a66b42", "#b45a48", "#485b70"];
   const awningPalette = ["#b73e37", "#d8a843", "#477c9d", "#718b55"];
 
-  const GRID_COUNT = 72;
-  const CHUNK_SIZE = 18;
-  const GRID_START = -283.5;
-  const STEP = 8.0;
-  const HOUSE_WIDTH = 6.25;
-  const HOUSE_DEPTH = 6.3;
-  const STORY_HEIGHT = 2.82;
+  const GRID_COUNT = 48;
+  const CHUNK_SIZE = 16;
+  const STEP = 26.0;
+  const GRID_START = -((GRID_COUNT - 1) * STEP) / 2;
+  const HOUSE_WIDTH = 21.0;
+  const HOUSE_DEPTH = 21.1;
+  const STORY_HEIGHT = 16.5;
   const protectedColliders = [...colliders];
   let seed = 917331;
   const random = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
     return seed / 4294967296;
   };
+
+  const protectedRoads = [
+    [[0, -211], [48, -255], [145, -285], [230, -265], [245, -190], [245, 100], [315, 230], [430, 232], [430, 182]],
+    [[-12, -220], [-80, -260], [-112, -318], [-155, -345]],
+    [[-155, -345], [-155, -370], [-150, -390]],
+    [[-150, -390], [-125, -413], [-85, -435], [-34, -455]]
+  ];
+  const isNearProtectedRoad = (x, z) => protectedRoads.some((path) => {
+    for (let i = 0; i < path.length - 1; i += 1) {
+      const [x1, z1] = path[i];
+      const [x2, z2] = path[i + 1];
+      const dx = x2 - x1, dz = z2 - z1;
+      const lengthSq = dx * dx + dz * dz || 1;
+      const t = THREE.MathUtils.clamp(((x - x1) * dx + (z - z1) * dz) / lengthSq, 0, 1);
+      if (Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t)) < 17) return true;
+    }
+    return false;
+  });
 
   const chunks = new Map();
   let houseCount = 0;
@@ -1801,12 +1854,19 @@ function addDenseNeighborhoods() {
     for (let col = 0; col < GRID_COUNT; col += 1) {
       const worldX = GRID_START + col * STEP;
       const worldZ = GRID_START + row * STEP;
+      const radius = Math.hypot(worldX, worldZ);
+      const inRiftenCore = Math.abs(worldX) < 218 && Math.abs(worldZ) < 210;
+      const inWhiterunCore = worldX > 265 && worldX < 595 && worldZ > -160 && worldZ < 215;
+      const inWinterholdCore = worldX > -305 && worldX < 208 && worldZ > -585 && worldZ < -310;
+      const inOuterForest = radius > 390 && radius < 475;
+      if (inRiftenCore || inWhiterunCore || inWinterholdCore || inOuterForest || radius > 535) continue;
+      if (isNearProtectedRoad(worldX, worldZ)) continue;
       const riverX = 192 + Math.sin(worldZ * 0.014) * 18 + Math.sin(worldZ * 0.037) * 5;
       if (Math.abs(worldX - riverX) < 12.5) continue;
 
       const yaw = row % 2 === 0 ? 0 : Math.PI;
-      const width = HOUSE_WIDTH + random() * 0.45;
-      const depth = HOUSE_DEPTH + random() * 0.4;
+      const width = HOUSE_WIDTH + random() * 0.8;
+      const depth = HOUSE_DEPTH + random() * 0.7;
       const intersectsExisting = protectedColliders.some((box) => (
         worldX + width / 2 + 0.24 > box.minX &&
         worldX - width / 2 - 0.24 < box.maxX &&
@@ -1826,13 +1886,13 @@ function addDenseNeighborhoods() {
       const wallColor = wallPalette[Math.floor(random() * wallPalette.length)];
       const roofColor = roofPalette[Math.floor(random() * roofPalette.length)];
       const awningColor = awningPalette[Math.floor(random() * awningPalette.length)];
-      const entryDistance = depth / 2 + 0.82;
+      const entryDistance = depth / 2 + 2.6;
       const frontX = Math.sin(yaw);
       const frontZ = Math.cos(yaw);
       const entryX = worldX + frontX * entryDistance;
       const entryZ = worldZ + frontZ * entryDistance;
 
-      addCollider(worldX, worldZ, width, depth, 0.12);
+      addCollider(worldX, worldZ, width, depth, 0.14);
       const id = "dense-home-" + (++buildingSerial);
       interactables.push({
         id,
@@ -1841,10 +1901,10 @@ function addDenseNeighborhoods() {
         name: shop ? "Casa y comercio del barrio" : "Casa del barrio",
         x: entryX,
         z: entryZ,
-        radius: 2.9,
+        radius: 6.0,
         entryPosition: { x: entryX, z: entryZ, rotation: yaw },
         description: getBuildingDescription("Casa del pueblo"),
-        hint: "Presioná E para entrar. Al salir volverás a este pasillo estrecho."
+        hint: "Presioná E para entrar. Al salir volverás al callejón frente a la puerta."
       });
 
       const chunkCol = Math.floor(col / CHUNK_SIZE);
@@ -1926,58 +1986,58 @@ function addDenseNeighborhoods() {
       const doorX = x + frontX * facadeDepth;
       const doorZ = z + frontZ * facadeDepth;
 
-      setCityInstance(cityFoundation, foundationIndex++, x, y + 0.22, z, width + 0.3, 0.44, depth + 0.3, yaw, "#b8c0bd");
-      setCityInstance(cityWall, wallIndex++, x, y + 0.44 + totalHeight / 2, z, width, totalHeight, depth, yaw, house.wallColor);
+      setCityInstance(cityFoundation, foundationIndex++, x, y + 0.55, z, width + 1.2, 1.1, depth + 1.2, yaw, "#b8c0bd");
+      setCityInstance(cityWall, wallIndex++, x, y + 1.0 + totalHeight / 2, z, width, totalHeight, depth, yaw, house.wallColor);
 
       if (house.pitched) {
-        setCityInstance(cityPitchedRoof, pitchedRoofIndex++, x, y + 0.44 + totalHeight + 1.0, z, width * 0.82, 2.0, depth * 0.82, yaw + Math.PI / 4, house.roofColor);
+        setCityInstance(cityPitchedRoof, pitchedRoofIndex++, x, y + 1.0 + totalHeight + 4.0, z, width * 0.84, 8.0, depth * 0.84, yaw + Math.PI / 4, house.roofColor);
       } else {
-        const roofY = y + 0.44 + totalHeight + 0.18;
-        setCityInstance(cityFlatRoof, flatRoofIndex++, x, roofY, z, width + 0.35, 0.36, depth + 0.35, yaw, house.roofColor);
-        const railY = roofY + 0.42;
-        setCityInstance(cityParapets, parapetIndex++, x + frontX * depth / 2, railY, z + frontZ * depth / 2, width + 0.2, 0.62, 0.22, yaw, "#d2c5ae");
-        setCityInstance(cityParapets, parapetIndex++, x - frontX * depth / 2, railY, z - frontZ * depth / 2, width + 0.2, 0.62, 0.22, yaw, "#d2c5ae");
-        setCityInstance(cityParapets, parapetIndex++, x + rightX * width / 2, railY, z + rightZ * width / 2, 0.22, 0.62, depth + 0.2, yaw, "#d2c5ae");
-        setCityInstance(cityParapets, parapetIndex++, x - rightX * width / 2, railY, z - rightZ * width / 2, 0.22, 0.62, depth + 0.2, yaw, "#d2c5ae");
+        const roofY = y + 1.0 + totalHeight + 0.42;
+        setCityInstance(cityFlatRoof, flatRoofIndex++, x, roofY, z, width + 0.9, 0.85, depth + 0.9, yaw, house.roofColor);
+        const railY = roofY + 0.55;
+        setCityInstance(cityParapets, parapetIndex++, x + frontX * depth / 2, railY, z + frontZ * depth / 2, width + 0.35, 5.0, 0.42, yaw, "#d2c5ae");
+        setCityInstance(cityParapets, parapetIndex++, x - frontX * depth / 2, railY, z - frontZ * depth / 2, width + 0.35, 5.0, 0.42, yaw, "#d2c5ae");
+        setCityInstance(cityParapets, parapetIndex++, x + rightX * width / 2, railY, z + rightZ * width / 2, 0.42, 5.0, depth + 0.35, yaw, "#d2c5ae");
+        setCityInstance(cityParapets, parapetIndex++, x - rightX * width / 2, railY, z - rightZ * width / 2, 0.42, 5.0, depth + 0.35, yaw, "#d2c5ae");
       }
 
-      setCityInstance(cityDoorFrames, doorFrameIndex++, doorX, y + 1.32, doorZ, 1.2, 2.64, 0.24, yaw, "#d8c7a5");
-      setCityInstance(cityDoors, doorIndex++, doorX + frontX * 0.05, y + 1.25, doorZ + frontZ * 0.05, 0.92, 2.35, 0.12, yaw, "#68412c");
+      setCityInstance(cityDoorFrames, doorFrameIndex++, doorX, y + 9.2, doorZ, 9.0, 18.0, 0.9, yaw, "#d8c7a5");
+      setCityInstance(cityDoors, doorIndex++, doorX + frontX * 0.05, y + 8.8, doorZ + frontZ * 0.05, 7.4, 16.4, 0.55, yaw, "#68412c");
 
       for (let floor = 0; floor < house.stories; floor += 1) {
-        const windowY = y + floor * 2.82 + 2.0;
+        const windowY = y + floor * STORY_HEIGHT + STORY_HEIGHT * 0.60;
         for (const side of [-1, 1]) {
           const offsetX = side * width * 0.25;
           const wx = x + rightX * offsetX + frontX * facadeDepth;
           const wz = z + rightZ * offsetX + frontZ * facadeDepth;
-          setCityInstance(cityWindowFrames, windowIndex, wx, windowY, wz, 1.25, 1.45, 0.24, yaw, "#805338");
-          setCityInstance(cityWindows, windowIndex, wx + frontX * 0.07, windowY, wz + frontZ * 0.07, 1.0, 1.18, 0.1, yaw);
+          setCityInstance(cityWindowFrames, windowIndex, wx, windowY, wz, 7.1, 7.8, 0.8, yaw, "#805338");
+          setCityInstance(cityWindows, windowIndex, wx + frontX * 0.07, windowY, wz + frontZ * 0.07, 5.8, 6.5, 0.35, yaw);
           windowIndex += 1;
         }
       }
 
       for (let floor = 1; floor < house.stories; floor += 1) {
-        setCityInstance(cityBands, bandIndex++, doorX, y + floor * 2.82 + 0.25, doorZ, width + 0.2, 0.14, 0.14, yaw, "#e8d4b7");
+        setCityInstance(cityBands, bandIndex++, doorX, y + floor * STORY_HEIGHT + 0.9, doorZ, width + 0.6, 0.5, 0.45, yaw, "#e8d4b7");
       }
 
       if (house.balcony) {
         for (let floor = 1; floor < house.stories; floor += 1) {
-          const balconyY = y + floor * 2.82 + 0.38;
-          const balconyX = x + frontX * (depth / 2 + 0.45);
-          const balconyZ = z + frontZ * (depth / 2 + 0.45);
-          setCityInstance(cityBalconies, balconyIndex++, balconyX, balconyY, balconyZ, 2.25, 0.14, 0.85, yaw, "#805335");
-          setCityInstance(cityBalconies, balconyIndex++, balconyX + frontX * 0.42, balconyY + 0.42, balconyZ + frontZ * 0.42, 2.25, 0.62, 0.12, yaw, "#bd8b5d");
+          const balconyY = y + floor * STORY_HEIGHT + 1.05;
+          const balconyX = x + frontX * (depth / 2 + 1.4);
+          const balconyZ = z + frontZ * (depth / 2 + 1.4);
+          setCityInstance(cityBalconies, balconyIndex++, balconyX, balconyY, balconyZ, width * 0.42, 0.45, 3.4, yaw, "#805335");
+          setCityInstance(cityBalconies, balconyIndex++, balconyX + frontX * 1.65, balconyY + 3.15, balconyZ + frontZ * 1.65, width * 0.42, 5.2, 0.4, yaw, "#bd8b5d");
         }
       }
 
       if (house.waterTank) {
-        setCityInstance(cityTanks, tankIndex++, x + rightX * width * 0.24, y + 0.44 + totalHeight + 0.95, z - frontZ * depth * 0.18, 1.18, 1.35, 1.18, yaw, "#5b7771");
+        setCityInstance(cityTanks, tankIndex++, x + rightX * width * 0.24, y + 1.0 + totalHeight + 2.0, z - frontZ * depth * 0.18, 3.0, 4.2, 3.0, yaw, "#5b7771");
       }
       if (house.roofShed) {
-        setCityInstance(citySheds, shedIndex++, x - rightX * width * 0.22, y + 0.44 + totalHeight + 0.88, z - frontZ * depth * 0.2, width * 0.28, 1.5, depth * 0.25, yaw, "#c0a785");
+        setCityInstance(citySheds, shedIndex++, x - rightX * width * 0.22, y + 1.0 + totalHeight + 2.0, z - frontZ * depth * 0.2, width * 0.3, 5.5, depth * 0.3, yaw, "#c0a785");
       }
       if (house.shop) {
-        setCityInstance(cityAwnings, awningIndex++, doorX + frontX * 0.42, y + 2.52, doorZ + frontZ * 0.42, width * 0.72, 0.2, 0.75, yaw, house.awningColor);
+        setCityInstance(cityAwnings, awningIndex++, doorX + frontX * 0.8, y + 6.8, doorZ + frontZ * 0.8, width * 0.82, 1.8, 4.0, yaw, house.awningColor);
       }
     }
 
@@ -1988,13 +2048,13 @@ function addDenseNeighborhoods() {
       const localX = firstLocalX + (lane - 0.5) * STEP;
       const worldX = centerX + localX;
       const y = terrainHeight(worldX, centerZ) - baseY + 0.035;
-      setCityInstance(cityAlleys, alleyIndex++, localX, y, 0, 1.32, 0.07, chunkRows * STEP + 1.32, 0, "#92795c");
+      setCityInstance(cityAlleys, alleyIndex++, localX, y, 0, 3.0, 0.14, chunkRows * STEP + 3.0, 0, "#92795c");
     }
     for (let lane = 0; lane <= chunkRows; lane += 1) {
       const localZ = firstLocalZ + (lane - 0.5) * STEP;
       const worldZ = centerZ + localZ;
       const y = terrainHeight(centerX, worldZ) - baseY + 0.035;
-      setCityInstance(cityAlleys, alleyIndex++, 0, y, localZ, chunkColumns * STEP + 1.32, 0.07, 1.32, 0, "#92795c");
+      setCityInstance(cityAlleys, alleyIndex++, 0, y, localZ, chunkColumns * STEP + 3.0, 0.14, 3.0, 0, "#92795c");
     }
 
     const instanceChecks = [
@@ -2027,8 +2087,9 @@ function addDenseNeighborhoods() {
 }
 
 function updateCityNeighborhoodVisibility() {
-  const cameraX = camera.position.x;
-  const cameraZ = camera.position.z;
+  const worldScale = Math.max(Math.abs(world.scale.x), 0.0001);
+  const cameraX = camera.position.x / worldScale;
+  const cameraZ = camera.position.z / worldScale;
   for (const district of cityNeighborhoods) {
     district.group.visible = Math.hypot(cameraX - district.x, cameraZ - district.z) < 520;
   }
@@ -2079,8 +2140,8 @@ function addRiftenBuilding(batch, data) {
   } = data;
   // Las fachadas estaban comprimidas por la escala global del reino.
   // Se amplía la huella y la altura, conservando callejones transitables.
-  const scaleXZ = data.scaleXZ ?? (keep ? 1.35 : 2.2);
-  const scaleY = data.scaleY ?? (keep ? 3.2 : 3.5);
+  const scaleXZ = data.scaleXZ ?? 2.35;
+  const scaleY = data.scaleY ?? (keep ? 4.0 : 3.7);
   const timber = stone ? mats.stone : mats.wood;
   const timberLight = stone ? mats.stoneLight : mats.woodLight;
   const wallTint = stone ? "#b4b5a9" : (data.wallTint || "#8b6748");
@@ -2100,7 +2161,7 @@ function addRiftenBuilding(batch, data) {
   // Las puertas mantienen proporciones humanas pese a la escala reducida del mapa.
   const addDoorLocal = (lx, ly, lz, sx, sy, sz, mat, tint = "#ffffff") => {
     const p = front(lx, lz);
-    batch.box(p.x, baseY + ly * 7.2 - offsetY, p.z, sx * 4.5, sy * 7.2, sz * scaleXZ, mat, tint, yaw);
+    batch.box(p.x, baseY + ly * 7.2 - offsetY, p.z, sx * (keep ? 6.0 : 5.2), sy * 7.2, sz * scaleXZ, mat, tint, yaw);
   };
 
   if (waterside) {
@@ -2175,7 +2236,7 @@ function addRiftenBuilding(batch, data) {
     addLocal(0, height + 2.0, -depth * 0.12, width * 0.65, 2.4, depth * 0.42, mats.wood, "#4b4034");
   }
 
-  const entry = front(0, depth * 0.5 + 4.0);
+  const entry = front(0, depth * 0.5 + 4.6);
   const scaledWidth = width * scaleXZ;
   const scaledDepth = depth * scaleXZ;
   const halfX = Math.abs(Math.cos(yaw)) * (scaledWidth + 1.5) / 2 + Math.abs(Math.sin(yaw)) * (scaledDepth + 1.5) / 2;
@@ -2743,17 +2804,32 @@ function addRiftenEnvironment() {
   // Fortaleza señorial sobre la meseta más alta de Riften.
   const fortressBaseY = terrainHeight(120, 149);
   const fortressLift = fortressBaseY - RIFTEN_BASELINE;
-  const keepYard = new THREE.Mesh(new THREE.BoxGeometry(88, 0.9, 78), mats.stone);
-  keepYard.position.set(120, fortressLift + 0.2, 149);
+  const keepYard = new THREE.Mesh(new THREE.BoxGeometry(124, 1.1, 112), mats.stone);
+  keepYard.position.set(120, fortressLift + 0.35, 149);
   landmarkGroup.add(keepYard);
-  for (const x of [80, 160]) {
-    batch.box(x, fortressLift + 3.0, 148, 2.8, 6.0, 80, mats.stoneLight, "#77786f");
+
+  // Murallas de contención de la meseta y patio interior de la fortaleza.
+  for (const x of [58, 182]) {
+    batch.box(x, fortressLift + 3.5, 149, 3.0, 7.0, 112, mats.stoneLight, "#77786f");
+    addCollider(x, 149, 3.0, 112, 0.35);
   }
-  batch.box(120, fortressLift + 3.0, 188, 86, 6.0, 2.8, mats.stoneLight, "#77786f");
-  // El muro norte queda abierto para entrar al patio del Jarl.
-  batch.box(94, fortressLift + 3.0, 110, 30, 6.0, 2.8, mats.stoneLight, "#77786f");
-  batch.box(146, fortressLift + 3.0, 110, 30, 6.0, 2.8, mats.stoneLight, "#77786f");
-  batch.box(120, fortressLift + 6.3, 110, 22, 0.8, 2.8, mats.stone, "#6a6e66");
+  batch.box(120, fortressLift + 3.5, 205, 124, 7.0, 3.0, mats.stoneLight, "#77786f");
+  addCollider(120, 205, 124, 3.0, 0.35);
+
+  // La puerta principal queda abierta y alineada con la entrada del gran salón.
+  batch.box(76, fortressLift + 3.5, 93, 36, 7.0, 3.0, mats.stoneLight, "#77786f");
+  batch.box(164, fortressLift + 3.5, 93, 36, 7.0, 3.0, mats.stoneLight, "#77786f");
+  addCollider(76, 93, 36, 3.0, 0.35);
+  addCollider(164, 93, 36, 3.0, 0.35);
+  for (const x of [99, 141]) {
+    batch.box(x, fortressLift + 7.0, 93, 5.5, 14.0, 5.5, mats.stone, "#666b66");
+    batch.box(x, fortressLift + 14.5, 93, 6.8, 1.0, 6.8, mats.stoneLight, "#b1ad9e");
+    batch.box(x, fortressLift + 18.0, 93, 4.8, 6.0, 4.8, mats.roof, "#514b43");
+  }
+  batch.box(120, fortressLift + 14.5, 93, 48, 1.2, 3.2, mats.stone, "#6a6e66");
+  for (let x = 64; x <= 176; x += 12) {
+    batch.box(x, fortressLift + 7.7, 205, 2.2, 1.0, 3.4, mats.stoneLight, "#b1ad9e");
+  }
   addRiftenBuilding(batch, {
     name: "Fortaleza del Jarl", x: 124, z: 151, width: 42, depth: 34,
     height: 10.5, yaw: Math.PI, stone: true, keep: true,
@@ -2935,9 +3011,11 @@ function isInsideUndergroundPassages(x, z) {
 
 function addRiftenUnderground() {
   const pathSets = [
-    [[20, -184], [20, -145], [-60, -145], [-120, -118], [-170, -60], [-150, 0], [-95, 55], [-15, 78], [70, 78], [135, 116], [135, 150], [95, 170]],
+    [[20, -146], [20, -145], [-60, -145], [-120, -118], [-146, -60], [-150, 0], [-95, 55], [-15, 78], [70, 78], [135, 116], [135, 150], [95, 170]],
     [[-95, 55], [-132, 94], [-176, 112]],
-    [[70, 78], [90, 28], [145, -18]]
+    [[70, 78], [90, 28], [145, -18], [188, -36], [198, -82]],
+    [[-146, -60], [-216, -60], [-236, -24]],
+    [[95, 142], [95, 170]]
   ];
   const rock = new THREE.MeshStandardMaterial({ color: "#545b59", roughness: 1, flatShading: true });
   const floorMat = new THREE.MeshStandardMaterial({ color: "#77756b", roughness: 1 });
@@ -2982,13 +3060,13 @@ function addRiftenUnderground() {
           { x: 0, y: RIFTEN_TUNNEL_FLOOR + RIFTEN_TUNNEL_HEIGHT - 0.8, z: along });
       }
 
-      if (torchCount < 7) {
+      if (torchCount < 16) {
         const side = torchCount % 2 === 0 ? -1 : 1;
         const flame = addMesh(segment, new THREE.SphereGeometry(0.75, 8, 6), torchMat,
           { x: side * 10.8, y: RIFTEN_TUNNEL_FLOOR + 18.4, z: 0 });
         addMesh(segment, new THREE.BoxGeometry(0.5, 1.5, 0.5), timber,
           { x: side * 10.8, y: RIFTEN_TUNNEL_FLOOR + 17, z: 0 });
-        const light = new THREE.PointLight("#ffb35b", 1.0, 42, 2);
+        const light = new THREE.PointLight("#ffb35b", 1.15, 48, 2);
         light.position.copy(flame.position);
         segment.add(light);
         torchCount += 1;
@@ -2997,7 +3075,7 @@ function addRiftenUnderground() {
   }
 
   // Cámaras amplias en los cruces para que los giros no queden estrangulados.
-  const junctions = [[20, -145], [-120, -118], [-95, 55], [70, 78], [135, 150]];
+  const junctions = [[20, -145], [-120, -118], [-95, 55], [70, 78], [135, 150], [-216, -60], [188, -36], [95, 142]];
   for (const [x, z] of junctions) {
     const chamber = new THREE.Group();
     chamber.position.set(x, 0, z);
@@ -3011,12 +3089,23 @@ function addRiftenUnderground() {
   const addAccess = (name, surfaceX, surfaceZ, tunnelX, tunnelZ, description) => {
     const baseY = terrainHeight(surfaceX, surfaceZ);
     const access = new THREE.Group();
+    const dx = tunnelX - surfaceX;
+    const dz = tunnelZ - surfaceZ;
+    const run = Math.hypot(dx, dz);
+    const drop = Math.max(12, baseY - RIFTEN_TUNNEL_FLOOR);
+    const stepCount = Math.max(8, Math.ceil(drop / 2.0));
+    const stepRise = drop / stepCount;
+    const stepRun = run / stepCount;
     access.position.set(surfaceX, baseY, surfaceZ);
-    access.rotation.y = Math.atan2(tunnelX - surfaceX, tunnelZ - surfaceZ);
+    access.rotation.y = Math.atan2(dx, dz);
     world.add(access);
-    // Arco de piedra y boca oscura de la escalera.
+
+    // El corte del terreno deja visible toda la escalera, protegida por muros laterales.
     for (const side of [-1, 1]) {
-      addMesh(access, new THREE.BoxGeometry(2.8, 25, 3.0), mats.stone, {
+      addMesh(access, new THREE.BoxGeometry(2.4, drop + 2.0, run + 1.5), rock, {
+        x: side * 8.4, y: -drop * 0.5, z: run * 0.5
+      });
+      addMesh(access, new THREE.BoxGeometry(2.8, 1.0, 3.0), mats.stone, {
         x: side * 9.2, y: 12.5, z: 0
       });
       addMesh(access, new THREE.BoxGeometry(3.4, 1.0, 3.4), mats.stoneLight, {
@@ -3025,10 +3114,26 @@ function addRiftenUnderground() {
     }
     addMesh(access, new THREE.BoxGeometry(21, 3.0, 3.4), mats.stone, { x: 0, y: 25.0, z: 0 });
     addMesh(access, new THREE.BoxGeometry(13.5, 18, 0.5), mats.dark, { x: 0, y: 10, z: 1.6 });
-    for (let step = 0; step < 7; step += 1) {
-      addMesh(access, new THREE.BoxGeometry(12.5, 1.0, 3.0), mats.stoneLight, {
-        x: 0, y: -1.2 - step * 2.3, z: 2.0 + step * 2.2
+
+    // Cada peldaño baja hasta la cota exacta del piso del túnel.
+    for (let step = 0; step < stepCount; step += 1) {
+      const stairTop = -(step + 1) * stepRise;
+      addMesh(access, new THREE.BoxGeometry(12.5, 1.0, stepRun + 0.42), mats.stoneLight, {
+        x: 0, y: stairTop - 0.5, z: (step + 0.5) * stepRun
       });
+      if (step % 5 === 0) {
+        for (const side of [-1, 1]) {
+          addMesh(access, new THREE.BoxGeometry(0.45, 2.2, 0.45), timber, {
+            x: side * 6.9, y: stairTop + 1.0, z: (step + 0.5) * stepRun
+          });
+        }
+      }
+    }
+    const railAngle = Math.atan2(drop, run);
+    for (const side of [-1, 1]) {
+      addMesh(access, new THREE.BoxGeometry(0.45, 0.45, run + 1.0), timber, {
+        x: side * 6.9, y: -drop * 0.5 + 1.2, z: run * 0.5
+      }, { x: railAngle });
     }
     addMesh(access, new THREE.BoxGeometry(15, 0.5, 2.2), mats.wood, { x: 0, y: 27, z: 0 });
     interactables.push({
@@ -3036,10 +3141,10 @@ function addRiftenUnderground() {
       name,
       x: surfaceX,
       z: surfaceZ,
-      radius: 15,
+      radius: 12,
       tunnelPosition: { x: tunnelX, z: tunnelZ },
       description,
-      hint: "Presioná E para bajar a los pasajes subterráneos."
+      hint: "Presioná E para bajar por la escalera hasta los pasajes subterráneos."
     });
     interactables.push({
       action: "undergroundExit",
@@ -3053,12 +3158,9 @@ function addRiftenUnderground() {
     });
   };
 
-  addAccess("Escalera de la Puerta Norte", 20, -184, 20, -176,
-    "Una escalera antigua desciende bajo las murallas, hacia los pasajes que recorren Riften.");
-  addAccess("Bajada del Muelle Viejo", -184, -60, -170, -60,
-    "Una entrada escondida entre almacenes conecta los muelles con los túneles del subsuelo.");
-  addAccess("Pozo de la Fortaleza", 92, 180, 95, 164,
-    "Un acceso secreto bajo la colina permite salir cerca de la fortaleza del Jarl.");
+  for (const route of RIFTEN_UNDERGROUND_ACCESS) {
+    addAccess(route.name, route.surfaceX, route.surfaceZ, route.tunnelX, route.tunnelZ, route.description);
+  }
 }
 
 function addEnvironment() {
@@ -3068,8 +3170,88 @@ function addEnvironment() {
   addWhiterunEnvironment();
   addWinterholdEnvironment();
   addNordicRoadNetwork();
+  addOuterWildlands();
+  addDenseNeighborhoods();
 }
+function addSkyAndAtmosphere() {
+  const skyRadius = 178;
+  const skyGeometry = new THREE.SphereGeometry(skyRadius, 36, 24);
+  const positions = skyGeometry.getAttribute("position");
+  const colors = [];
+  const horizon = new THREE.Color("#d8c7aa");
+  const middleSky = new THREE.Color("#83a9bd");
+  const zenith = new THREE.Color("#355979");
+  const color = new THREE.Color();
+
+  for (let i = 0; i < positions.count; i += 1) {
+    const height = THREE.MathUtils.clamp(positions.getY(i) / skyRadius, 0, 1);
+    if (height < 0.58) {
+      color.copy(horizon).lerp(middleSky, THREE.MathUtils.smoothstep(height, 0, 0.58));
+    } else {
+      color.copy(middleSky).lerp(zenith, THREE.MathUtils.smoothstep(height, 0.58, 1));
+    }
+    colors.push(color.r, color.g, color.b);
+  }
+
+  skyGeometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  const sky = new THREE.Mesh(
+    skyGeometry,
+    new THREE.MeshBasicMaterial({
+      vertexColors: true, side: THREE.BackSide, depthWrite: false, fog: false
+    })
+  );
+  sky.renderOrder = -1000;
+  scene.add(sky);
+
+  const sunGlow = new THREE.Mesh(
+    new THREE.SphereGeometry(6.5, 16, 12),
+    new THREE.MeshBasicMaterial({ color: "#f6d9a8", transparent: true, opacity: 0.16, depthWrite: false, fog: false })
+  );
+  sunGlow.position.set(-76, 76, 40);
+  const sun = new THREE.Mesh(
+    new THREE.SphereGeometry(3.4, 18, 14),
+    new THREE.MeshBasicMaterial({ color: "#fff0cb", fog: false })
+  );
+  sun.position.copy(sunGlow.position);
+  scene.add(sunGlow, sun);
+
+  const cloudMaterial = new THREE.MeshBasicMaterial({
+    color: "#f4f0e6", transparent: true, opacity: 0.48, depthWrite: false, fog: false
+  });
+  const clouds = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), cloudMaterial, 54);
+  const dummy = new THREE.Object3D();
+  let cloudSeed = 2707;
+  const random = () => {
+    cloudSeed = (cloudSeed * 1664525 + 1013904223) >>> 0;
+    return cloudSeed / 4294967296;
+  };
+  let cloudIndex = 0;
+  for (let i = 0; i < 18; i += 1) {
+    const angle = i * 2.399;
+    const radius = 31 + (i % 6) * 7;
+    const baseX = Math.cos(angle) * radius;
+    const baseZ = Math.sin(angle) * radius;
+    for (let puff = 0; puff < 3; puff += 1) {
+      const size = 3.3 + random() * 2.4;
+      dummy.position.set(
+        baseX + (puff - 1) * 4.2,
+        31 + (i % 4) * 3.2 + (puff === 1 ? 1.0 : 0),
+        baseZ + (puff % 2) * 2.8
+      );
+      dummy.scale.set(size, 1.0 + random() * 0.45, size * 0.7);
+      dummy.rotation.y = angle * 0.2;
+      dummy.updateMatrix();
+      clouds.setMatrixAt(cloudIndex++, dummy.matrix);
+    }
+  }
+  clouds.instanceMatrix.needsUpdate = true;
+  clouds.computeBoundingSphere();
+  clouds.renderOrder = -2;
+  scene.add(clouds);
+}
+
 function addLights() {
+  addSkyAndAtmosphere();
   const hemisphere = new THREE.HemisphereLight("#d8e2e0", "#565b4c", 1.75);
   scene.add(hemisphere);
 

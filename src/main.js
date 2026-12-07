@@ -817,9 +817,19 @@ function addHouse(name, x, z, color, roofColor, width = 7, depth = 6, height = 4
 
   mergeStaticMeshes(group);
 
+  // Las casas de los puestos exteriores también deben respetar la escala del rey.
+  // Un factor 8 convierte la puerta en una entrada de altura humana y la vivienda
+  // en una construcción de unos cinco metros de ancho dentro del mundo.
+  const houseScale = 8.0;
+  group.scale.setScalar(houseScale);
+
   const buildingId = "house-" + (++buildingSerial);
-  const entryPosition = { x: houseX, z: houseZ + depth / 2 + 3.1, rotation: Math.PI };
-  addCollider(houseX, houseZ, width + 1.1, depth + 1.1, 0.8);
+  const entryPosition = {
+    x: houseX,
+    z: houseZ + (depth / 2 + 3.1) * houseScale,
+    rotation: Math.PI
+  };
+  addCollider(houseX, houseZ, (width + 1.1) * houseScale, (depth + 1.1) * houseScale, 1.2);
   interactables.push({
     id: buildingId,
     interiorKey: buildingId,
@@ -828,7 +838,7 @@ function addHouse(name, x, z, color, roofColor, width = 7, depth = 6, height = 4
     x: entryPosition.x,
     z: entryPosition.z,
     entryPosition,
-    radius: 4.3,
+    radius: 8.0,
     description: getBuildingDescription(name),
     hint: "Presioná E para entrar. Al salir volverás a esta puerta."
   });

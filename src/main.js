@@ -2395,6 +2395,10 @@ function addWinterholdEnvironment() {
   const iceWater = new THREE.MeshStandardMaterial({ color: "#526c78", roughness: 0.24, metalness: 0.08 });
   const darkRock = mats.stone;
   const snowStone = mats.stoneLight;
+  // Declarar el puente antes de usar sus coordenadas en las paredes de la garganta.
+  const bridgeStart = -34;
+  const bridgeEnd = 78;
+  const bridgeZ = -455;
 
   // Cold northern sea beneath the broken coastline and college island.
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(440, 370), iceWater);
@@ -2443,7 +2447,6 @@ function addWinterholdEnvironment() {
     }
   }
   // Rocky gap and a long stone bridge from the ruined town to the College.
-  const bridgeStart = -34, bridgeEnd = 78, bridgeZ = -455;
   for (let x = bridgeStart; x <= bridgeEnd; x += 2.0) {
     const t = (x - bridgeStart) / (bridgeEnd - bridgeStart);
     const y = THREE.MathUtils.lerp(16, 23, t);

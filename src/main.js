@@ -1516,7 +1516,9 @@ async function loadNpcModel(villager, asset) {
         child.frustumCulled = true;
       }
     });
+    character.scale.multiplyScalar(10);
     villager.group.add(character);
+    villager.fallbackVisual.scale.setScalar(10);
     villager.fallbackVisual.visible = false;
     villager.modelPath = asset.path;
 

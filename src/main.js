@@ -346,8 +346,10 @@ function smoothTerrainStep(edge0, edge1, value) {
 
 function worldWalkHeight(x, z) {
   const dockLevels = [-128, -20, 88];
-  if (x >= -258 && x <= -155 && dockLevels.some((dockZ) => Math.abs(z - dockZ) < 2.9)) return 0.24;
-  if (x >= -162 && x <= -48 && dockLevels.some((dockZ) => Math.abs(z - dockZ) < 2.7)) return 0.18;
+  if (x >= -258 && x <= -155 && dockLevels.some((dockZ) => Math.abs(z - dockZ) < 2.9)) return 0.35;
+  if (x >= -162 && x <= -48 && dockLevels.some((dockZ) => Math.abs(z - dockZ) < 2.7)) return 0.24;
+  if (x >= -126 && x <= -56 && [-145, -78, -10, 58, 116].some((walkZ) => Math.abs(z - walkZ) < 1.9)) return 0.20;
+  if (x >= -64 && x <= -58 && z >= -162 && z <= 136) return 0.20;
   if (x >= -41 && x <= -11 && [-110, -5, 100].some((bridgeZ) => Math.abs(z - bridgeZ) < 3.15)) return 0.24;
   return terrainHeight(x, z);
 }
@@ -2244,7 +2246,8 @@ function addRiftenEnvironment() {
   road(8, 30, 200, 30, 5.0, mats.stone);
   road(20, 92, 193, 92, 5.2, mats.stone);
   road(25, 145, 112, 174, 5.0, mats.stone);
-  road(-61, -160, -61, 133, 5.0, mats.wood);
+  road(-61, -160, -61, 133, 5.0, mats.wood, 0.12);
+  road(-48, -160, -48, 133, 3.4, mats.wood, 0.12);
   road(-145, -143, -49, -143, 4.0, mats.wood);
   road(-172, -78, -48, -78, 3.8, mats.wood);
   road(-174, -10, -43, -10, 4.3, mats.wood);
@@ -2272,7 +2275,10 @@ function addRiftenEnvironment() {
 
   // Pasarelas cortas que conectan viviendas, mercado, muelles y puentes.
   for (const z of [-145, -78, -10, 58, 116]) {
-    batch.box(-91, 0.13, z, 70, 0.28, 3.2, mats.wood, "#6a4d34");
+    batch.box(-91, 0.10, z, 70, 0.20, 3.2, mats.wood, "#6a4d34");
+  }
+  for (const z of [-128, -20, 88]) {
+    batch.box(-103, 0.12, z, 112, 0.24, 4.0, mats.wood, "#76583a");
   }
 
   // Fortaleza señorial en el extremo sur de la ciudad.
@@ -2355,6 +2361,16 @@ function addRiftenEnvironment() {
     batch.box(x, 4.08, z, 0.78, 0.18, 0.78, mats.wood, "#493323");
   }
 
+  // Acceso exterior norte y establos junto al camino de carruajes.
+  const northRoadY = terrainHeight(0, -246) + 0.16;
+  batch.box(0, northRoadY, -245, 7.0, 0.3, 82, mats.stone, "#777365");
+  batch.box(-39, northRoadY, -286, 72, 0.3, 6.0, mats.stone, "#777365");
+  addRiftenBuilding(batch, {
+    name: "Establos de la Puerta Norte", x: -78, z: -252, width: 22, depth: 16,
+    height: 6.3, yaw: Math.PI / 2,
+    description: "Los establos y el puesto de carruajes reciben a quienes llegan desde los caminos de la región."
+  });
+
   // Árboles de abedul dorado y rocas de la cuenca, todo con instancing.
   const birchTrunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.28, 0.42, 1, 6), mats.woodLight, 48);
   const birchLeaves = new THREE.InstancedMesh(
@@ -2428,7 +2444,7 @@ function addRiftenEnvironment() {
     [-111, -47, "#9a5948", "Madesi, joyero", "Un comerciante del mercado que trabaja con metales y piedras preciosas."],
     [-82, -91, "#54717b", "Keerava, posadera", "La posadera conoce a todos los viajeros que llegan por los muelles."],
     [-150, -5, "#6c7950", "Bersi, mercader", "Compra y vende mercancías de los barcos que atracan en el puerto."],
-    [-158, 92, "#8b6545", "Bolli, pescador", "Vive del lago y conoce los canales mejor que nadie."],
+    [-145, 92, "#8b6545", "Bolli, pescador", "Vive del lago y conoce los canales mejor que nadie."],
     [60, -90, "#8a684d", "Balimund, herrero", "Trabaja el hierro y mantiene las herramientas de la ciudad."],
     [81, 28, "#647b4e", "Elgrim, alquimista", "Recolecta hierbas y prepara pociones en su tienda."],
     [142, 42, "#ad6542", "Maramal, sacerdote", "Cuida el templo y acompaña las ceremonias de la ciudad."],

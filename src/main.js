@@ -3325,8 +3325,10 @@ function updateNearby() {
   let best = null;
   let bestDistance = Infinity;
   for (const item of nearbyInteractables(player.position.x, player.position.z)) {
-    if (item.action === "undergroundEnter" && isUnderground) continue;
-    if (item.action === "undergroundExit" && !isUnderground) continue;
+    // Bajo tierra solo son válidas las salidas; los edificios de la superficie
+    // no deben poder activarse a través del techo del túnel.
+    if (isUnderground && item.action !== "undergroundExit") continue;
+    if (!isUnderground && item.action === "undergroundExit") continue;
     const distance = Math.hypot(player.position.x - item.x, player.position.z - item.z);
     if (distance < item.radius && distance < bestDistance) {
       best = item;

@@ -36,6 +36,7 @@ const clock = new THREE.Clock();
 const colliders = [];
 const circularColliders = [];
 const interactables = [];
+const undergroundPassageSegments = [];
 const villagers = [];
 const keys = new Set();
 const movePad = document.querySelector("#move-pad");
@@ -51,6 +52,10 @@ const KINGDOM_EDGE = 650;
 const SETTLEMENT_SPREAD = 3.8;
 const CASTLE_CENTER_X = -160;
 const CASTLE_CENTER_Z = -150;
+const RIFTEN_BASELINE = -18;
+const RIFTEN_TUNNEL_FLOOR = RIFTEN_BASELINE - 34;
+const RIFTEN_TUNNEL_WIDTH = 26;
+const RIFTEN_TUNNEL_HEIGHT = 26;
 const CATHEDRAL_CENTER_X = 110;
 const CATHEDRAL_CENTER_Z = 125;
 const OUTPOST_FLAT_CENTERS = [
@@ -87,6 +92,7 @@ let toastTimeout = null;
 let elapsed = 0;
 let activeInterior = null;
 let exitInteractable = null;
+let isUnderground = false;
 
 function makePatternTexture(base, accent, seed = 1) {
   const canvas = document.createElement("canvas");
@@ -354,11 +360,11 @@ function smoothTerrainStep(edge0, edge1, value) {
 
 function worldWalkHeight(x, z) {
   const dockLevels = [-128, -20, 88];
-  if (x >= -258 && x <= -155 && dockLevels.some((dockZ) => Math.abs(z - dockZ) < 2.9)) return 0.35;
-  if (x >= -162 && x <= -48 && dockLevels.some((dockZ) => Math.abs(z - dockZ) < 2.7)) return 0.24;
-  if (x >= -126 && x <= -56 && [-145, -78, -10, 58, 116].some((walkZ) => Math.abs(z - walkZ) < 1.9)) return 0.20;
-  if (x >= -64 && x <= -58 && z >= -162 && z <= 136) return 0.20;
-  if (x >= -41 && x <= -11 && [-110, -5, 100].some((bridgeZ) => Math.abs(z - bridgeZ) < 3.15)) return 0.24;
+  if (x >= -258 && x <= -155 && dockLevels.some((dockZ) => Math.abs(z - dockZ) < 2.9)) return terrainHeight(x, z) + 0.35;
+  if (x >= -162 && x <= -48 && dockLevels.some((dockZ) => Math.abs(z - dockZ) < 2.7)) return terrainHeight(x, z) + 0.24;
+  if (x >= -126 && x <= -56 && [-145, -78, -10, 58, 116].some((walkZ) => Math.abs(z - walkZ) < 1.9)) return terrainHeight(x, z) + 0.20;
+  if (x >= -64 && x <= -58 && z >= -162 && z <= 136) return terrainHeight(x, z) + 0.20;
+  if (x >= -41 && x <= -11 && [-110, -5, 100].some((bridgeZ) => Math.abs(z - bridgeZ) < 3.15)) return terrainHeight(x, z) + 0.24;
   if (x >= -34 && x <= 78 && Math.abs(z + 455) < 4.2) {
     const t = THREE.MathUtils.clamp((x + 34) / 112, 0, 1);
     return THREE.MathUtils.lerp(16, 23, t);
@@ -390,6 +396,19 @@ function terrainHeight(x, z) {
   const winterholdElevation = 16 * winterTownBlend + 23 * winterCollegeBlend;
   const winterRidge = Math.pow(Math.max(0, Math.sin((x + 120) * 0.03 + (z + 470) * 0.018)), 2) * 2.8;
   const westShore = smoothTerrainStep(148, 222, -x);
+
+  // Riften queda encajada en una cuenca; el borde exterior forma colinas.
+  const riftenRadius = Math.hypot(x, z);
+  const riftenBasin = -18 * (1 - smoothTerrainStep(280, 420, riftenRadius));
+  const riftenRim = Math.exp(-Math.pow((riftenRadius - 448) / 52, 2)) * 8.0;
+
+  // La fortaleza del Jarl se levanta sobre una meseta rocosa dominante.
+  const fortressDistance = Math.hypot(x - 120, z - 151);
+  const fortressPlateau = 76 * (1 - smoothTerrainStep(48, 148, fortressDistance));
+  const fortressRidges =
+    Math.sin(x * 0.075 + z * 0.042) * 1.6 *
+    (1 - smoothTerrainStep(35, 180, fortressDistance));
+
   // Un gran acantilado natural recorre el borde occidental del reino.
   const greatEscarpment = (1 - smoothTerrainStep(-555, -500, x)) *
     (30 + Math.sin(z * 0.035) * 5 + Math.sin(z * 0.091) * 2.2);
@@ -397,6 +416,7 @@ function terrainHeight(x, z) {
 
   return (lowRoll + ridge + ridgeLine) * (1 - cityBlend) +
     whiterunElevation + winterholdElevation + winterRidge * Math.max(winterTownBlend, winterCollegeBlend) +
+    riftenBasin + riftenRim + fortressPlateau + fortressRidges +
     greatEscarpment + cliffFoothills -
     westShore * 3.2 * (1 - cityBlend);
 }
@@ -419,7 +439,7 @@ function addGreatCliffDetails() {
 }
 function addGround() {
   const size = KINGDOM_SIZE;
-  const segments = 256;
+  const segments = 352;
   const half = size / 2;
   const positions = [];
   const colors = [];
@@ -2004,7 +2024,7 @@ function updateCityNeighborhoodVisibility() {
   }
 }
 
-function createRiftenBatch() {
+function createRiftenBatch(offsetY = 0) {
   const box = new THREE.BoxGeometry(1, 1, 1);
   const cylinder = new THREE.CylinderGeometry(0.5, 0.5, 1, 8);
   const groups = new Map();
@@ -2014,11 +2034,12 @@ function createRiftenBatch() {
     groups.get(key).items.push({ x, y, z, sx, sy, sz, yaw, pitch, tint });
   };
   return {
+    offsetY,
     box(x, y, z, sx, sy, sz, mat, tint = "#ffffff", yaw = 0, pitch = 0) {
-      add(box, mat, x, y, z, sx, sy, sz, yaw, pitch, tint);
+      add(box, mat, x, y + offsetY, z, sx, sy, sz, yaw, pitch, tint);
     },
     cylinder(x, y, z, sx, sy, sz, mat, tint = "#ffffff", yaw = 0) {
-      add(cylinder, mat, x, y, z, sx, sy, sz, yaw, 0, tint);
+      add(cylinder, mat, x, y + offsetY, z, sx, sy, sz, yaw, 0, tint);
     },
     flush(parent) {
       const dummy = new THREE.Object3D();
@@ -2041,27 +2062,35 @@ function createRiftenBatch() {
     }
   };
 }
-
 function addRiftenBuilding(batch, data) {
   const {
     name, x, z, width, depth, height = 6.2, yaw = 0,
     waterside = false, stone = false, keep = false, roofTint = "#77756d"
   } = data;
+  // Las fachadas estaban comprimidas por la escala global del reino.
+  // Se amplía la huella y la altura, conservando callejones transitables.
+  const scaleXZ = data.scaleXZ ?? (keep ? 1.35 : 2.2);
+  const scaleY = data.scaleY ?? (keep ? 3.2 : 3.5);
   const timber = stone ? mats.stone : mats.wood;
   const timberLight = stone ? mats.stoneLight : mats.woodLight;
   const wallTint = stone ? "#b4b5a9" : (data.wallTint || "#8b6748");
-  const baseY = data.baseY ?? (waterside ? 0.22 : terrainHeight(x, z));
-  const wallH = height;
+  const baseY = data.baseY ?? (waterside ? terrainHeight(x, z) + 0.22 : terrainHeight(x, z));
   const roofRise = keep ? 4.8 : (height > 8 ? 4.0 : 3.25);
   const roofAngle = Math.atan2(roofRise, width * 0.5);
   const roofLength = Math.hypot(width * 0.5, roofRise);
   const front = (lx, lz) => ({
-    x: x + lx * Math.cos(yaw) + lz * Math.sin(yaw),
-    z: z - lx * Math.sin(yaw) + lz * Math.cos(yaw)
+    x: x + (lx * scaleXZ) * Math.cos(yaw) + (lz * scaleXZ) * Math.sin(yaw),
+    z: z - (lx * scaleXZ) * Math.sin(yaw) + (lz * scaleXZ) * Math.cos(yaw)
   });
+  const offsetY = batch.offsetY || 0;
   const addLocal = (lx, ly, lz, sx, sy, sz, mat, tint = "#ffffff", extraPitch = 0) => {
     const p = front(lx, lz);
-    batch.box(p.x, baseY + ly, p.z, sx, sy, sz, mat, tint, yaw, extraPitch);
+    batch.box(p.x, baseY + ly * scaleY - offsetY, p.z, sx * scaleXZ, sy * scaleY, sz * scaleXZ, mat, tint, yaw, extraPitch);
+  };
+  // Las puertas mantienen proporciones humanas pese a la escala reducida del mapa.
+  const addDoorLocal = (lx, ly, lz, sx, sy, sz, mat, tint = "#ffffff") => {
+    const p = front(lx, lz);
+    batch.box(p.x, baseY + ly * 7.2 - offsetY, p.z, sx * 4.5, sy * 7.2, sz * scaleXZ, mat, tint, yaw);
   };
 
   if (waterside) {
@@ -2076,10 +2105,10 @@ function addRiftenBuilding(batch, data) {
     addLocal(0, 0.38, 0, width + 1.0, 0.76, depth + 1.0, mats.stone, "#716f66");
   }
 
-  addLocal(0, 0.55 + wallH * 0.5, 0, width, wallH, depth, timber, wallTint);
-  const logRows = Math.max(5, Math.floor(wallH / 0.78));
+  addLocal(0, 0.55 + height * 0.5, 0, width, height, depth, timber, wallTint);
+  const logRows = Math.max(5, Math.floor(height / 0.78));
   for (let row = 0; row <= logRows; row += 1) {
-    const y = 0.95 + row * (wallH / (logRows + 0.5));
+    const y = 0.95 + row * (height / (logRows + 0.5));
     const courseTint = row % 2 === 0 ? "#ffffff" : "#d4c5ae";
     addLocal(0, y, depth * 0.5 + 0.08, width + 0.28, 0.24, 0.28, timberLight, courseTint);
     addLocal(0, y, -depth * 0.5 - 0.08, width + 0.28, 0.24, 0.28, timberLight, courseTint);
@@ -2089,17 +2118,17 @@ function addRiftenBuilding(batch, data) {
 
   for (const lx of [-width * 0.47, width * 0.47]) {
     for (const lz of [-depth * 0.47, depth * 0.47]) {
-      addLocal(lx, 0.55 + wallH * 0.5, lz, 0.42, wallH + 0.25, 0.42, mats.woodLight, "#68472e");
+      addLocal(lx, 0.55 + height * 0.5, lz, 0.42, height + 0.25, 0.42, mats.woodLight, "#68472e");
     }
   }
 
-  const doorY = 1.75;
-  addLocal(0, doorY, depth * 0.5 + 0.22, 1.45, 2.75, 0.24, mats.dark, "#302820");
-  addLocal(0, doorY, depth * 0.5 + 0.37, 1.05, 2.35, 0.16, mats.woodLight, "#68442b");
+  const doorY = 1.3;
+  addDoorLocal(0, doorY, depth * 0.5 + 0.22, 1.45, 2.5, 0.24, mats.dark, "#302820");
+  addDoorLocal(0, doorY, depth * 0.5 + 0.37, 1.05, 2.3, 0.16, mats.woodLight, "#68442b");
   addLocal(0, 3.2, depth * 0.5 + 0.48, 1.8, 0.24, 0.18, mats.woodLight, "#3a2b20");
   addLocal(0.36, 1.7, depth * 0.5 + 0.49, 0.09, 0.09, 0.08, mats.plasterGold, "#d3ae69");
 
-  const windowRows = wallH > 7.5 ? [3.05, 6.35] : [3.0];
+  const windowRows = height > 7.5 ? [3.05, 6.35] : [3.0];
   for (const wy of windowRows) {
     for (const lx of [-width * 0.27, width * 0.27]) {
       addLocal(lx, wy, depth * 0.5 + 0.28, 1.55, 1.58, 0.18, mats.woodLight, "#3a2b20");
@@ -2118,7 +2147,7 @@ function addRiftenBuilding(batch, data) {
     addLocal(0, 0.12 + step * 0.12, depth * 0.5 + 3.1 + step * 0.72, width * 0.34, 0.22, 0.72, mats.stoneLight, "#89877a");
   }
 
-  const eaveY = 0.55 + wallH + 0.15;
+  const eaveY = 0.55 + height + 0.15;
   addLocal(-width * 0.25, eaveY + roofRise * 0.5, 0, roofLength + 0.55, 0.42, depth + 1.6, mats.roof, roofTint, roofAngle);
   addLocal(width * 0.25, eaveY + roofRise * 0.5, 0, roofLength + 0.55, 0.42, depth + 1.6, mats.roof, roofTint, -roofAngle);
   addLocal(0, eaveY + roofRise + 0.15, 0, 0.34, 0.38, depth + 1.75, mats.wood, "#41372c");
@@ -2128,28 +2157,29 @@ function addRiftenBuilding(batch, data) {
   if (keep) {
     for (const lx of [-width * 0.42, width * 0.42]) {
       for (const lz of [-depth * 0.42, depth * 0.42]) {
-        addLocal(lx, wallH + 2.4, lz, 7.0, wallH * 0.82, 7.0, mats.stone, "#898b83");
-        addLocal(lx, wallH + 2.4 + wallH * 0.42, lz, 7.5, 0.6, 7.5, mats.stoneLight, "#b6b4a5");
-        addLocal(lx, wallH + 7.0 + wallH * 0.42, lz, 8.0, 4.8, 8.0, mats.roof, "#514b43", 0.0);
+        addLocal(lx, height + 2.4, lz, 7.0, height * 0.82, 7.0, mats.stone, "#898b83");
+        addLocal(lx, height + 2.4 + height * 0.42, lz, 7.5, 0.6, 7.5, mats.stoneLight, "#b6b4a5");
+        addLocal(lx, height + 7.0 + height * 0.42, lz, 8.0, 4.8, 8.0, mats.roof, "#514b43", 0.0);
       }
     }
-    addLocal(0, wallH + 2.0, -depth * 0.12, width * 0.65, 2.4, depth * 0.42, mats.wood, "#4b4034");
+    addLocal(0, height + 2.0, -depth * 0.12, width * 0.65, 2.4, depth * 0.42, mats.wood, "#4b4034");
   }
 
   const entry = front(0, depth * 0.5 + 4.0);
-  const halfX = Math.abs(Math.cos(yaw)) * (width + 1.0) / 2 + Math.abs(Math.sin(yaw)) * (depth + 1.0) / 2;
-  const halfZ = Math.abs(Math.sin(yaw)) * (width + 1.0) / 2 + Math.abs(Math.cos(yaw)) * (depth + 1.0) / 2;
-  addCollider(x, z, halfX * 2, halfZ * 2, 0.45);
+  const scaledWidth = width * scaleXZ;
+  const scaledDepth = depth * scaleXZ;
+  const halfX = Math.abs(Math.cos(yaw)) * (scaledWidth + 1.5) / 2 + Math.abs(Math.sin(yaw)) * (scaledDepth + 1.5) / 2;
+  const halfZ = Math.abs(Math.sin(yaw)) * (scaledWidth + 1.5) / 2 + Math.abs(Math.cos(yaw)) * (scaledDepth + 1.5) / 2;
+  addCollider(x, z, halfX * 2, halfZ * 2, 0.65);
   const id = "riften-" + (++buildingSerial);
   interactables.push({
     id, interiorKey: id, action: "enter", name,
-    x: entry.x, z: entry.z, radius: 3.7,
+    x: entry.x, z: entry.z, radius: 8.0,
     entryPosition: { x: entry.x, z: entry.z, rotation: yaw },
     description: data.description || name + ". Una construcción de madera y piedra del barrio antiguo, junto a los canales y los muelles.",
     hint: "Presioná E para entrar. Al salir volverás a la pasarela de entrada."
   });
 }
-
 function addRiftenMarket(batch, landmarkGroup) {
   const cx = -111, cz = -18;
   const plaza = new THREE.Mesh(

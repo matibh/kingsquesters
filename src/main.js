@@ -2147,7 +2147,7 @@ function addRiftenBridge(batch, z) {
   for (const x of [-38.5, -12.5]) {
     batch.box(x, -0.4, z, 1.1, 2.7, 1.1, mats.wood, "#443426");
   }
-  addCollider(-25.5, z, 30, 6.2, 0.15);
+
 }
 
 function addRiftenEnvironment() {
@@ -2189,20 +2189,26 @@ function addRiftenEnvironment() {
   }
   // El canal se puede cruzar por puentes; el borde de agua bloquea los laterales.
   for (const z of [-110, -5, 100]) addRiftenBridge(batch, z);
+  for (const [centerZ, length] of [[-143,54],[-57.5,93],[47.5,93],[133,54]]) {
+    addCollider(-26, centerZ, 24, length, 0.12);
+  }
   addCollider(-41.6, -5, 1.2, 325, 0.3);
   addCollider(-10.4, -5, 1.2, 325, 0.3);
 
   // Murallas de la ciudad y puerta norte abierta.
   const wallMat = mats.stone;
   const wallTint = "#77796f";
-  batch.box(-108, 3.0, -207, 214, 6.0, 5.0, wallMat, wallTint);
-  batch.box(112, 3.0, -207, 206, 6.0, 5.0, wallMat, wallTint);
-  batch.box(-213, 3.0, 0, 5.0, 6.0, 410, wallMat, wallTint);
+  batch.box(-117.5, 3.0, -207, 195, 6.0, 5.0, wallMat, wallTint);
+  batch.box(117.5, 3.0, -207, 195, 6.0, 5.0, wallMat, wallTint);
+  for (const [centerZ, length] of [[-168.5,73],[-74,100],[34,100],[150.5,109]]) {
+    batch.box(-213, 3.0, centerZ, 5.0, 6.0, length, wallMat, wallTint);
+    addCollider(-213, centerZ, 5.0, length, 0.4);
+  }
   batch.box(213, 3.0, 0, 5.0, 6.0, 410, wallMat, wallTint);
   batch.box(0, 3.0, 204, 430, 6.0, 5.0, wallMat, wallTint);
-  addCollider(-108, -207, 214, 5, 0.4);
-  addCollider(112, -207, 206, 5, 0.4);
-  addCollider(-213, 0, 5, 410, 0.4);
+  addCollider(-117.5, -207, 195, 5, 0.4);
+  addCollider(117.5, -207, 195, 5, 0.4);
+
   addCollider(213, 0, 5, 410, 0.4);
   addCollider(0, 204, 430, 5, 0.4);
 
@@ -2250,6 +2256,12 @@ function addRiftenEnvironment() {
       batch.box(x, 1.0, z + 2.1, 0.28, 1.6, 0.28, mats.woodLight, "#593d29");
     }
   }
+  // El lago no es suelo: solo se puede caminar por los tres espigones.
+  for (const [centerZ, length] of [[-162.5,59],[-78.5,99],[34,100],[146.5,117]]) {
+    addCollider(-280, centerZ, 250, length, 0.15);
+  }
+  addCollider(-407, 0, 4, 520, 0.2);
+
   // Pasarelas cortas que conectan viviendas, mercado, muelles y puentes.
   for (const z of [-145, -78, -10, 58, 116]) {
     batch.box(-91, 0.13, z, 70, 0.28, 3.2, mats.wood, "#6a4d34");
@@ -2260,13 +2272,13 @@ function addRiftenEnvironment() {
   keepYard.position.set(120, 0.15, 149);
   landmarkGroup.add(keepYard);
   for (const x of [80, 160]) {
-    batch.box(x, 3.0, 115, 2.2, 6.0, 70, mats.stoneLight, "#77786f");
+    batch.box(x, 3.0, 148, 2.2, 6.0, 70, mats.stoneLight, "#77786f");
   }
-  for (const z of [113, 183]) {
-    batch.box(120, 3.0, z, 82, 6.0, 2.2, mats.stoneLight, "#77786f");
-  }
-  // Abertura principal en el muro norte del patio.
-  batch.box(120, 3.0, 113, 28, 6.0, 2.2, mats.stoneLight, "#77786f");
+  batch.box(120, 3.0, 183, 82, 6.0, 2.2, mats.stoneLight, "#77786f");
+  // El muro norte queda abierto para entrar al patio del Jarl.
+  batch.box(94, 3.0, 113, 30, 6.0, 2.2, mats.stoneLight, "#77786f");
+  batch.box(146, 3.0, 113, 30, 6.0, 2.2, mats.stoneLight, "#77786f");
+  batch.box(120, 6.3, 113, 22, 0.8, 2.2, mats.stone, "#6a6e66");
   addRiftenBuilding(batch, {
     name: "Fortaleza del Jarl", x: 124, z: 151, width: 42, depth: 34,
     height: 10.5, yaw: Math.PI, stone: true, keep: true,
@@ -2277,13 +2289,13 @@ function addRiftenEnvironment() {
   const planksideBuildings = [
     { name: "Posada del Canal", x: -78, z: -111, width: 18, depth: 15, height: 8.2, yaw: Math.PI / 2, waterside: true },
     { name: "Casa de Comercio", x: -145, z: -34, width: 14, depth: 12, height: 6.2, yaw: 0, waterside: true },
-    { name: "Cervecería del Puerto", x: -162, z: -112, width: 19, depth: 15, height: 8.5, yaw: 0, waterside: true },
-    { name: "Pescadería", x: -157, z: 76, width: 15, depth: 12, height: 6.0, yaw: Math.PI / 2, waterside: true },
+    { name: "Cervecería del Puerto", x: -148, z: -112, width: 19, depth: 15, height: 8.5, yaw: 0, waterside: true },
+    { name: "Pescadería", x: -148, z: 76, width: 15, depth: 12, height: 6.0, yaw: Math.PI / 2, waterside: true },
     { name: "Almacén de Redes", x: -105, z: 126, width: 13, depth: 12, height: 5.8, waterside: true },
     { name: "Casa del Muelle", x: -145, z: 22, width: 12, depth: 11, height: 5.7, waterside: true },
     { name: "Vivienda del Pescador", x: -74, z: 87, width: 12, depth: 10, height: 5.5, waterside: true },
     { name: "Casa de los Barqueros", x: -113, z: -159, width: 12, depth: 11, height: 5.5, waterside: true },
-    { name: "Depósito de Mercancías", x: -176, z: 132, width: 14, depth: 12, height: 6.1, waterside: true },
+    { name: "Depósito de Mercancías", x: -148, z: 132, width: 14, depth: 12, height: 6.1, waterside: true },
     { name: "Vivienda del Astillero", x: -69, z: 139, width: 11, depth: 10, height: 5.4, waterside: true }
   ];
   for (const building of planksideBuildings) addRiftenBuilding(batch, building);

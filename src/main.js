@@ -62,7 +62,7 @@ scene.add(world);
 
 const player = new THREE.Group();
 world.add(player);
-player.position.set(0, 0, 23);
+player.position.set(-15, 0, 23);
 
 let kingModel = null;
 let mixer = null;
@@ -1252,7 +1252,7 @@ function addGrandCathedral() {
 
   mergeStaticMeshes(cathedral);
   cathedral.scale.setScalar(2.35);
-  addCollider(CATHEDRAL_CENTER_X, CATHEDRAL_CENTER_Z, 296, 310, 6.0);
+  addCollider(CATHEDRAL_CENTER_X, CATHEDRAL_CENTER_Z, 210, 310, 6.0);
   interactables.push({
     id: "grand-cathedral",
     interiorKey: "grand-cathedral",
@@ -2470,8 +2470,8 @@ async function start() {
   addEnvironment();
   buildInteractableBuckets();
   loadRandomVillagerModels();
-  camera.position.set(0, 6.2, 39);
-  camera.lookAt(0, 2, 23);
+  camera.position.set(-15, 6.2, 39);
+  camera.lookAt(-15, 2, 23);
 
   await loadKing();
   loadingProgress.style.width = "100%";

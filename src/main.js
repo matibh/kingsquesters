@@ -458,19 +458,13 @@ function addOuterWildlands() {
   const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
   const forestSpots = [];
   let attempts = 0;
-  while (forestSpots.length < 72 && attempts < 900) {
+  while (forestSpots.length < 36 && attempts < 900) {
     attempts += 1;
     const angle = random() * Math.PI * 2;
-    const radius = 118 + random() * 155;
+    const radius = 289 + random() * 5;
     const x = Math.cos(angle) * radius;
     const z = Math.sin(angle) * radius;
-    const riverX = 192 + Math.sin(z * 0.014) * 18 + Math.sin(z * 0.037) * 5;
-    const nearRiver = Math.abs(x - riverX) < 15;
-    const nearMonument =
-      Math.hypot(x - CASTLE_CENTER_X, z - CASTLE_CENTER_Z) < 145 ||
-      Math.hypot(x - CATHEDRAL_CENTER_X, z - CATHEDRAL_CENTER_Z) < 195;
-    if (nearRiver || nearMonument || Math.hypot(x, z) < 100) continue;
-    forestSpots.push({ x, z, scale: 0.9 + random() * 0.8, variant: Math.floor(random() * 4) });
+    forestSpots.push({ x, z, scale: 0.72 + random() * 0.22, variant: Math.floor(random() * 4) });
   }
   const forestTrunks = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(0.23, 0.4, 2.8, 6), mats.trunk, forestSpots.length
@@ -502,17 +496,19 @@ function addOuterWildlands() {
   world.add(forestTrunks, forestCanopies);
 
   const rocks = new THREE.InstancedMesh(
-    new THREE.DodecahedronGeometry(1, 0), material("#737d79", 0.98), 36
+    new THREE.DodecahedronGeometry(1, 0), material("#737d79", 0.98), 16
   );
   const dummy = new THREE.Object3D();
   let index = 0;
   let rockAttempts = 0;
-  while (index < 36 && rockAttempts < 900) {
+  while (index < 16 && rockAttempts < 900) {
     rockAttempts += 1;
-    const x = (random() - 0.5) * 550;
-    const z = (random() - 0.5) * 550;
+    const angle = random() * Math.PI * 2;
+    const radius = 288 + random() * 7;
+    const x = Math.cos(angle) * radius;
+    const z = Math.sin(angle) * radius;
     const height = terrainHeight(x, z);
-    if (height < 2.8 || Math.hypot(x, z) < 100) continue;
+    if (height < 2.0) continue;
     dummy.position.set(x, height + 0.5, z);
     const scale = 1.2 + random() * 2.5;
     dummy.scale.set(scale * 1.4, scale, scale);
@@ -2061,10 +2057,10 @@ function addEnvironment() {
   // Outlying hamlets, forest belts and the wildlands beyond the old town.
   addOuterWildlands();
   addDenseNeighborhoods();
-  addRoadStrip(-44, 57, -135, 155, 5.2);
-  addRoadStrip(44, 57, 125, 125, 5.2);
-  addRoadStrip(44, -39, 128, -155, 5.2);
-  addRoadStrip(0, 60, 0, 137, 7.0);
+  addRoadStrip(-62, 0, -60, 55, 4.2);
+  addRoadStrip(62, 0, 60, -55, 4.2);
+  addRoadStrip(0, 60, -5, 68, 4.2);
+  addRoadStrip(0, -60, 2, -68, 4.2);
 
   // Iluminación y vegetación de los barrios.
   for (const z of [-39, 7, 36, 57]) {
@@ -2076,24 +2072,8 @@ function addEnvironment() {
   addLantern(-44, 23);
   addLantern(44, 23);
 
-  const treeSpots = [
-    [-63, -61], [-57, -62], [-62, -28], [-63, 2], [-62, 48], [-61, 63],
-    [63, -61], [57, -62], [62, -28], [63, 2], [62, 48], [61, 63],
-    [-25, -66], [-17, -66], [-8, -66], [8, -66], [18, -66], [26, -66],
-    [-25, 66], [-17, 66], [-8, 66], [8, 66], [18, 66], [26, 66],
-    [-60, -48], [-60, -5], [-60, 17], [-60, 39],
-    [60, -48], [60, -5], [60, 17], [60, 39]
-  ];
-  treeSpots.forEach((spot, index) => addTree(spot[0], spot[1], 0.86 + Math.random() * 0.48, index));
-  const newTreeSpots = [
-    [-64, -40], [64, -40], [-64, -15], [64, -15], [-64, 18], [64, 18],
-    [-55, -60], [55, -60], [-49, -62], [49, -62],
-    [-52, 63], [-40, 63], [-28, 63], [28, 63], [40, 63], [52, 63],
-    [-22, -62], [22, -62], [-31, -57], [31, -57],
-    [-24, -12], [24, -12], [-25, 28], [25, 28],
-    [-60, 29], [60, 29], [-60, -20], [60, -20]
-  ];
-  newTreeSpots.forEach((spot, index) => addTree(spot[0], spot[1], 0.9 + Math.random() * 0.5, index + 37));
+  // La vegetación queda en la franja perimetral para no ocupar las manzanas habitadas.
+  // Las calles y pasillos interiores permanecen libres para recorrer el barrio.
 }
 
 function addLights() {

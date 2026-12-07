@@ -287,3 +287,45 @@ button:hover { transform: translateY(-1px); background: #f0d293; }
   .brand { gap: 8px; }
   .help-card { font-size: 7px; }
 }
+
+/* Controles táctiles: interfaz compacta para jugar en vertical */
+.mobile-controls { display:none; }
+@media (hover:none), (pointer:coarse), (max-width:700px) {
+  .topbar { min-height:54px; padding:8px 10px; }
+  .brand-mark { width:32px; height:32px; border-radius:9px; }
+  .brand-title { font-size:9px; letter-spacing:.08em; }
+  .brand-subtitle { font-size:6px; letter-spacing:.12em; }
+  .realm-stats .stat { min-height:27px; padding:0 6px; font-size:7px; }
+  .help-card { display:none; }
+  .location-card { top:62px; bottom:auto; left:10px; min-width:0; padding:7px 10px; }
+  .location-kicker { font-size:7px; }
+  .location-card strong { font-size:10px; }
+  .interaction-prompt { bottom:calc(150px + env(safe-area-inset-bottom)); font-size:10px; padding:6px 9px; }
+  .mobile-controls { display:block; position:fixed; z-index:6; inset:0; pointer-events:none; }
+  .move-pad { position:absolute; left:22px; bottom:calc(28px + env(safe-area-inset-bottom)); width:132px; height:132px; border-radius:50%; border:2px solid rgba(245,226,184,.58); background:radial-gradient(circle,rgba(42,58,47,.48),rgba(14,25,20,.58)); box-shadow:0 5px 24px #0005; pointer-events:auto; touch-action:none; }
+  .move-pad:before,.move-pad:after { content:""; position:absolute; background:#e7d6ae44; }
+  .move-pad:before { width:1px; height:78%; left:50%; top:11%; }
+  .move-pad:after { height:1px; width:78%; top:50%; left:11%; }
+  .move-stick { position:absolute; width:52px; height:52px; left:50%; top:50%; transform:translate(-50%,-50%); border-radius:50%; border:2px solid #f2d69b; background:linear-gradient(145deg,#e8ca88dd,#7f6847dd); box-shadow:0 3px 12px #0008; }
+  .action-pad { position:absolute; right:17px; bottom:calc(28px + env(safe-area-inset-bottom)); width:142px; height:148px; pointer-events:none; }
+  .touch-action { position:absolute; display:grid; place-items:center; pointer-events:auto; touch-action:manipulation; border:1px solid #f0d69c99; color:#fff4db; background:linear-gradient(145deg,#536b51ee,#1c3028ee); box-shadow:0 4px 16px #0007; font-size:10px; padding:0; }
+  .touch-action:active { transform:scale(.94); background:#9a7846; }
+  .interact-action { width:66px; height:66px; border-radius:50%; right:0; top:42px; font-size:19px; }
+  .interact-action small { font-size:8px; }
+  .run-action { width:49px; height:49px; border-radius:50%; left:0; top:0; font-size:8px; }
+  .camera-action { width:54px; height:34px; border-radius:18px; left:0; bottom:0; font-size:8px; }
+  .look-hint { position:absolute; left:50%; bottom:calc(8px + env(safe-area-inset-bottom)); transform:translateX(-50%); color:#fff9; font-size:7px; letter-spacing:.12em; white-space:nowrap; text-shadow:0 1px 4px #000; }
+  .dialog-backdrop { padding:12px; }
+  .dialog-card { max-height:80dvh; overflow:auto; padding:19px; }
+  button { min-height:42px; }
+}
+@media (max-width:380px) {
+  .move-pad { width:116px; height:116px; left:13px; bottom:calc(23px + env(safe-area-inset-bottom)); }
+  .move-stick { width:46px; height:46px; }
+  .action-pad { right:12px; bottom:calc(23px + env(safe-area-inset-bottom)); transform:scale(.92); transform-origin:bottom right; }
+}
+@media (orientation:landscape) and (max-height:500px) and (pointer:coarse) {
+  .move-pad { width:104px; height:104px; bottom:12px; }
+  .action-pad { bottom:12px; transform:scale(.82); transform-origin:bottom right; }
+  .look-hint { display:none; }
+}

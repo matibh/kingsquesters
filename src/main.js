@@ -62,6 +62,7 @@ world.scale.setScalar(0.1);
 scene.add(world);
 
 const player = new THREE.Group();
+player.scale.setScalar(10);
 world.add(player);
 player.position.set(0, 0, -184);
 
@@ -2995,7 +2996,7 @@ function updatePlayer(delta) {
       .normalize();
 
     const running = keys.has("ShiftLeft") || keys.has("ShiftRight");
-    const speed = running ? 4.0 : 2.45;
+    const speed = running ? 40.0 : 24.5;
     const nextX = player.position.x + direction.x * speed * delta;
     const nextZ = player.position.z + direction.z * speed * delta;
 

@@ -20,9 +20,9 @@ const toastElement = document.querySelector("#toast");
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#aab9b8");
-scene.fog = new THREE.Fog("#aab9b8", 660, 1510);
+scene.fog = new THREE.Fog("#aab9b8", 66, 151);
 
-const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 1900);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.01, 190);
 const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: "high-performance" });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
 renderer.setSize(window.innerWidth, window.innerHeight);
@@ -58,6 +58,7 @@ const COLLIDER_CELL_SIZE = 48;
 let firstPerson = false;
 
 const world = new THREE.Group();
+world.scale.setScalar(0.1);
 scene.add(world);
 
 const player = new THREE.Group();
@@ -382,10 +383,32 @@ function terrainHeight(x, z) {
   const winterholdElevation = 16 * winterTownBlend + 23 * winterCollegeBlend;
   const winterRidge = Math.pow(Math.max(0, Math.sin((x + 120) * 0.03 + (z + 470) * 0.018)), 2) * 2.8;
   const westShore = smoothTerrainStep(148, 222, -x);
+  // Un gran acantilado natural recorre el borde occidental del reino.
+  const greatEscarpment = (1 - smoothTerrainStep(-555, -500, x)) *
+    (30 + Math.sin(z * 0.035) * 5 + Math.sin(z * 0.091) * 2.2);
+  const cliffFoothills = Math.max(0, 1 - smoothTerrainStep(-625, -535, x)) * 4.5;
 
   return (lowRoll + ridge + ridgeLine) * (1 - cityBlend) +
-    whiterunElevation + winterholdElevation + winterRidge * Math.max(winterTownBlend, winterCollegeBlend) -
+    whiterunElevation + winterholdElevation + winterRidge * Math.max(winterTownBlend, winterCollegeBlend) +
+    greatEscarpment + cliffFoothills -
     westShore * 3.2 * (1 - cityBlend);
+}
+function addGreatCliffDetails() {
+  const rock = mats.darkStone || mats.stone;
+  const snow = mats.stoneLight || mats.stone;
+  const group = new THREE.Group();
+  for (let z = -620; z <= 620; z += 22) {
+    const x = -535 + Math.sin(z * 0.027) * 8 + Math.sin(z * 0.073) * 3;
+    const base = terrainHeight(x + 18, z);
+    const height = 27 + Math.sin(z * 0.041) * 5;
+    addMesh(group, new THREE.BoxGeometry(8, height, 25), rock, {
+      x, y: base - height * 0.48, z, rz: Math.sin(z * 0.025) * 0.08
+    });
+    addMesh(group, new THREE.BoxGeometry(8.8, 1.2, 25.5), snow, {
+      x: x + 0.2, y: base + 0.35, z
+    });
+  }
+  world.add(group);
 }
 function addGround() {
   const size = KINGDOM_SIZE;
@@ -916,12 +939,12 @@ function addCastle() {
 }
 function addWallsAndGate() {
   const wallMaterial = mats.stone;
-  const wallHeight = 4.8;
+  const wallHeight = 18;
   const wallY = wallHeight / 2;
   const edge = KINGDOM_EDGE;
   const span = edge * 2;
-  const wallThickness = 1.8;
-  const gateHalfWidth = 10;
+  const wallThickness = 3.2;
+  const gateHalfWidth = 22;
   function wall(x, z, width, depth) {
     addMesh(world, new THREE.BoxGeometry(width, wallHeight, depth), wallMaterial, { x, y: wallY, z });
     const horizontal = width >= depth;
@@ -2834,6 +2857,7 @@ function addRiftenEnvironment() {
 
 function addEnvironment() {
   addGround();
+  addGreatCliffDetails();
   addRiftenEnvironment();
   addWhiterunEnvironment();
   addWinterholdEnvironment();
@@ -3035,9 +3059,9 @@ function updateVillagers(delta) {
 
 function updateCamera(delta) {
   const target = new THREE.Vector3(
-    player.position.x,
-    player.position.y + (firstPerson ? 1.62 : 1.4),
-    player.position.z
+    player.position.x * 0.1,
+    (player.position.y + (firstPerson ? 16.2 : 14.0)) * 0.1,
+    player.position.z * 0.1
   );
   if (firstPerson) {
     const forward = new THREE.Vector3(
@@ -3050,8 +3074,8 @@ function updateCamera(delta) {
     return;
   }
 
-  const distance = 10.5;
-  const height = 5.1 + cameraPitch * 3.5;
+  const distance = 1.05;
+  const height = 0.51 + cameraPitch * 0.35;
   const offset = new THREE.Vector3(
     Math.sin(cameraYaw) * distance,
     height,
@@ -3232,8 +3256,8 @@ async function start() {
   buildInteractableBuckets();
   loadRandomVillagerModels();
   player.rotation.y = Math.PI;
-  camera.position.set(0, 7.0, -203);
-  camera.lookAt(0, 2.0, -184);
+  camera.position.set(0, 0.7, -20.3);
+  camera.lookAt(0, 0.2, -18.4);
   const subtitle = document.querySelector(".brand-subtitle");
   if (subtitle) subtitle.textContent = "TRES CIUDADES, UN REINO";
 

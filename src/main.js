@@ -2594,8 +2594,9 @@ function addNordicRoadNetwork() {
 }
 
 function addRiftenEnvironment() {
-  const batch = createRiftenBatch();
+  const batch = createRiftenBatch(RIFTEN_BASELINE);
   const landmarkGroup = new THREE.Group();
+  landmarkGroup.position.y = RIFTEN_BASELINE;
   const roofMaterial = new THREE.MeshStandardMaterial({
     map: makeArchitectureTexture("#56564f", "#292b28", "tiles", 8041), roughness: 0.96
   });
@@ -2671,21 +2672,31 @@ function addRiftenEnvironment() {
   }
 
   // Calles altas de Dryside, calles comerciales y pasarelas de Plankside.
-  const road = (x1, z1, x2, z2, width, mat = mats.path, y = 0.08) => {
+  const road = (x1, z1, x2, z2, width, mat = mats.path) => {
     const dx = x2 - x1, dz = z2 - z1;
     const length = Math.hypot(dx, dz);
     const yaw = Math.atan2(dx, dz);
-    batch.box((x1 + x2) / 2, y, (z1 + z2) / 2, width, 0.22, length, mat, "#8b806d", yaw);
+    const segments = Math.max(1, Math.ceil(length / 12));
+    for (let i = 0; i < segments; i += 1) {
+      const t = (i + 0.5) / segments;
+      const x = THREE.MathUtils.lerp(x1, x2, t);
+      const z = THREE.MathUtils.lerp(z1, z2, t);
+      const surfaceY = terrainHeight(x, z) + 0.14;
+      batch.box(x, surfaceY - RIFTEN_BASELINE, z, width, 0.26, length / segments + 0.65, mat, "#8b806d", yaw);
+    }
   };
   road(5, -178, 24, 148, 7.5, mats.stone);
   road(24, -112, 180, -112, 5.2, mats.stone);
   road(14, -48, 197, -48, 5.0, mats.stone);
   road(8, 30, 200, 30, 5.0, mats.stone);
   road(20, 92, 193, 92, 5.2, mats.stone);
-  road(25, 145, 112, 174, 5.0, mats.stone);
-  road(-61, -160, -61, 133, 5.0, mats.wood, 0.12);
-  road(-48, -160, -48, 133, 3.4, mats.wood, 0.12);
-  road(-4, -160, -4, 133, 3.4, mats.stone, 0.12);
+  road(25, 145, 67, 151, 6.0, mats.stone);
+  road(67, 151, 112, 174, 6.0, mats.stone);
+  road(20, 92, 72, 103, 6.0, mats.stone);
+  road(72, 103, 120, 110, 6.0, mats.stone);
+  road(-61, -160, -61, 133, 5.0, mats.wood);
+  road(-48, -160, -48, 133, 3.4, mats.wood);
+  road(-4, -160, -4, 133, 3.4, mats.stone);
   road(-145, -143, -49, -143, 4.0, mats.wood);
   road(-172, -78, -48, -78, 3.8, mats.wood);
   road(-174, -10, -43, -10, 4.3, mats.wood);
@@ -2719,18 +2730,20 @@ function addRiftenEnvironment() {
     batch.box(-103, 0.12, z, 112, 0.24, 4.0, mats.wood, "#76583a");
   }
 
-  // Fortaleza señorial en el extremo sur de la ciudad.
-  const keepYard = new THREE.Mesh(new THREE.BoxGeometry(78, 0.65, 68), mats.stone);
-  keepYard.position.set(120, 0.15, 149);
+  // Fortaleza señorial sobre la meseta más alta de Riften.
+  const fortressBaseY = terrainHeight(120, 149);
+  const fortressLift = fortressBaseY - RIFTEN_BASELINE;
+  const keepYard = new THREE.Mesh(new THREE.BoxGeometry(88, 0.9, 78), mats.stone);
+  keepYard.position.set(120, fortressLift + 0.2, 149);
   landmarkGroup.add(keepYard);
   for (const x of [80, 160]) {
-    batch.box(x, 3.0, 148, 2.2, 6.0, 70, mats.stoneLight, "#77786f");
+    batch.box(x, fortressLift + 3.0, 148, 2.8, 6.0, 80, mats.stoneLight, "#77786f");
   }
-  batch.box(120, 3.0, 183, 82, 6.0, 2.2, mats.stoneLight, "#77786f");
+  batch.box(120, fortressLift + 3.0, 188, 86, 6.0, 2.8, mats.stoneLight, "#77786f");
   // El muro norte queda abierto para entrar al patio del Jarl.
-  batch.box(94, 3.0, 113, 30, 6.0, 2.2, mats.stoneLight, "#77786f");
-  batch.box(146, 3.0, 113, 30, 6.0, 2.2, mats.stoneLight, "#77786f");
-  batch.box(120, 6.3, 113, 22, 0.8, 2.2, mats.stone, "#6a6e66");
+  batch.box(94, fortressLift + 3.0, 110, 30, 6.0, 2.8, mats.stoneLight, "#77786f");
+  batch.box(146, fortressLift + 3.0, 110, 30, 6.0, 2.8, mats.stoneLight, "#77786f");
+  batch.box(120, fortressLift + 6.3, 110, 22, 0.8, 2.8, mats.stone, "#6a6e66");
   addRiftenBuilding(batch, {
     name: "Fortaleza del Jarl", x: 124, z: 151, width: 42, depth: 34,
     height: 10.5, yaw: Math.PI, stone: true, keep: true,
@@ -2895,6 +2908,146 @@ function addRiftenEnvironment() {
   for (const [x, z, color, name, message] of people) {
     addVillager(x / SETTLEMENT_SPREAD, z / SETTLEMENT_SPREAD, color, name, message);
   }
+  addRiftenUnderground();
+}
+
+function isInsideUndergroundPassages(x, z) {
+  return undergroundPassageSegments.some((segment) => {
+    const dx = segment.x2 - segment.x1;
+    const dz = segment.z2 - segment.z1;
+    const lengthSq = dx * dx + dz * dz || 1;
+    const t = THREE.MathUtils.clamp(((x - segment.x1) * dx + (z - segment.z1) * dz) / lengthSq, 0, 1);
+    const px = segment.x1 + dx * t;
+    const pz = segment.z1 + dz * t;
+    return Math.hypot(x - px, z - pz) <= 10.8;
+  });
+}
+
+function addRiftenUnderground() {
+  const pathSets = [
+    [[20, -184], [20, -145], [-60, -145], [-120, -118], [-170, -60], [-150, 0], [-95, 55], [-15, 78], [70, 78], [135, 116], [135, 150], [95, 170]],
+    [[-95, 55], [-132, 94], [-176, 112]],
+    [[70, 78], [90, 28], [145, -18]]
+  ];
+  const rock = new THREE.MeshStandardMaterial({ color: "#545b59", roughness: 1, flatShading: true });
+  const floorMat = new THREE.MeshStandardMaterial({ color: "#77756b", roughness: 1 });
+  const timber = new THREE.MeshStandardMaterial({ color: "#493323", roughness: 1 });
+  const torchMat = new THREE.MeshStandardMaterial({
+    color: "#ffb95f", emissive: "#d87927", emissiveIntensity: 1.8, roughness: 0.55
+  });
+  let torchCount = 0;
+
+  for (const points of pathSets) {
+    for (let i = 0; i < points.length - 1; i += 1) {
+      const [x1, z1] = points[i];
+      const [x2, z2] = points[i + 1];
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const length = Math.hypot(dx, dz);
+      const yaw = Math.atan2(dx, dz);
+      const centerX = (x1 + x2) * 0.5;
+      const centerZ = (z1 + z2) * 0.5;
+      const segment = new THREE.Group();
+      segment.position.set(centerX, 0, centerZ);
+      segment.rotation.y = yaw;
+      world.add(segment);
+
+      undergroundPassageSegments.push({ x1, z1, x2, z2 });
+
+      addMesh(segment, new THREE.BoxGeometry(RIFTEN_TUNNEL_WIDTH, 1.2, length + 1.0), floorMat,
+        { x: 0, y: RIFTEN_TUNNEL_FLOOR - 0.6, z: 0 });
+      addMesh(segment, new THREE.BoxGeometry(1.6, RIFTEN_TUNNEL_HEIGHT, length + 1.0), rock,
+        { x: -RIFTEN_TUNNEL_WIDTH / 2 + 0.8, y: RIFTEN_TUNNEL_FLOOR + RIFTEN_TUNNEL_HEIGHT / 2, z: 0 });
+      addMesh(segment, new THREE.BoxGeometry(1.6, RIFTEN_TUNNEL_HEIGHT, length + 1.0), rock,
+        { x: RIFTEN_TUNNEL_WIDTH / 2 - 0.8, y: RIFTEN_TUNNEL_FLOOR + RIFTEN_TUNNEL_HEIGHT / 2, z: 0 });
+      addMesh(segment, new THREE.BoxGeometry(RIFTEN_TUNNEL_WIDTH, 2.0, length + 1.0), rock,
+        { x: 0, y: RIFTEN_TUNNEL_FLOOR + RIFTEN_TUNNEL_HEIGHT + 1.0, z: 0 });
+
+      for (let along = -length * 0.5 + 10; along < length * 0.5 - 5; along += 18) {
+        for (const side of [-1, 1]) {
+          addMesh(segment, new THREE.BoxGeometry(0.9, RIFTEN_TUNNEL_HEIGHT, 1.0), timber,
+            { x: side * 11.7, y: RIFTEN_TUNNEL_FLOOR + RIFTEN_TUNNEL_HEIGHT / 2, z: along });
+        }
+        addMesh(segment, new THREE.BoxGeometry(24.5, 0.9, 1.0), timber,
+          { x: 0, y: RIFTEN_TUNNEL_FLOOR + RIFTEN_TUNNEL_HEIGHT - 0.8, z: along });
+      }
+
+      if (torchCount < 7) {
+        const side = torchCount % 2 === 0 ? -1 : 1;
+        const flame = addMesh(segment, new THREE.SphereGeometry(0.75, 8, 6), torchMat,
+          { x: side * 10.8, y: RIFTEN_TUNNEL_FLOOR + 18.4, z: 0 });
+        addMesh(segment, new THREE.BoxGeometry(0.5, 1.5, 0.5), timber,
+          { x: side * 10.8, y: RIFTEN_TUNNEL_FLOOR + 17, z: 0 });
+        const light = new THREE.PointLight("#ffb35b", 1.0, 42, 2);
+        light.position.copy(flame.position);
+        segment.add(light);
+        torchCount += 1;
+      }
+    }
+  }
+
+  // Cámaras amplias en los cruces para que los giros no queden estrangulados.
+  const junctions = [[20, -145], [-120, -118], [-95, 55], [70, 78], [135, 150]];
+  for (const [x, z] of junctions) {
+    const chamber = new THREE.Group();
+    chamber.position.set(x, 0, z);
+    world.add(chamber);
+    addMesh(chamber, new THREE.BoxGeometry(30, 1.2, 30), floorMat,
+      { x: 0, y: RIFTEN_TUNNEL_FLOOR - 0.6, z: 0 });
+    addMesh(chamber, new THREE.BoxGeometry(30, 2.0, 30), rock,
+      { x: 0, y: RIFTEN_TUNNEL_FLOOR + RIFTEN_TUNNEL_HEIGHT + 1.0, z: 0 });
+  }
+
+  const addAccess = (name, surfaceX, surfaceZ, tunnelX, tunnelZ, description) => {
+    const baseY = terrainHeight(surfaceX, surfaceZ);
+    const access = new THREE.Group();
+    access.position.set(surfaceX, baseY, surfaceZ);
+    world.add(access);
+    // Arco de piedra y boca oscura de la escalera.
+    for (const side of [-1, 1]) {
+      addMesh(access, new THREE.BoxGeometry(2.8, 25, 3.0), mats.stone, {
+        x: side * 9.2, y: 12.5, z: 0
+      });
+      addMesh(access, new THREE.BoxGeometry(3.4, 1.0, 3.4), mats.stoneLight, {
+        x: side * 9.2, y: 25.2, z: 0
+      });
+    }
+    addMesh(access, new THREE.BoxGeometry(21, 3.0, 3.4), mats.stone, { x: 0, y: 25.0, z: 0 });
+    addMesh(access, new THREE.BoxGeometry(13.5, 18, 0.5), mats.dark, { x: 0, y: 10, z: 1.6 });
+    for (let step = 0; step < 7; step += 1) {
+      addMesh(access, new THREE.BoxGeometry(12.5, 1.0, 3.0), mats.stoneLight, {
+        x: 0, y: -1.2 - step * 2.3, z: -2.0 - step * 2.2
+      });
+    }
+    addMesh(access, new THREE.BoxGeometry(15, 0.5, 2.2), mats.wood, { x: 0, y: 27, z: 0 });
+    interactables.push({
+      action: "undergroundEnter",
+      name,
+      x: surfaceX,
+      z: surfaceZ,
+      radius: 15,
+      tunnelPosition: { x: tunnelX, z: tunnelZ },
+      description,
+      hint: "Presioná E para bajar a los pasajes subterráneos."
+    });
+    interactables.push({
+      action: "undergroundExit",
+      name: "Subir a la superficie",
+      x: tunnelX,
+      z: tunnelZ,
+      radius: 13,
+      surfacePosition: { x: surfaceX, z: surfaceZ },
+      description: "Una escalera de piedra conduce de nuevo a las calles de Riften.",
+      hint: "Presioná E para volver a la superficie."
+    });
+  };
+
+  addAccess("Escalera de la Puerta Norte", 20, -184, 20, -176,
+    "Una escalera antigua desciende bajo las murallas, hacia los pasajes que recorren Riften.");
+  addAccess("Bajada del Muelle Viejo", -184, -60, -170, -60,
+    "Una entrada escondida entre almacenes conecta los muelles con los túneles del subsuelo.");
+  addAccess("Pozo de la Fortaleza", 92, 180, 95, 164,
+    "Un acceso secreto bajo la colina permite salir cerca de la fortaleza del Jarl.");
 }
 
 function addEnvironment() {
@@ -3012,6 +3165,7 @@ function isBlocked(x, z) {
     return x - origin.x < -8.1 || x - origin.x > 8.1 || z < -7.1 || z > 7.1;
   }
   if (x < -KINGDOM_EDGE + 4 || x > KINGDOM_EDGE - 4 || z < -KINGDOM_EDGE + 4 || z > KINGDOM_EDGE - 4) return true;
+  if (isUnderground) return !isInsideUndergroundPassages(x, z);
   if (isInsideCircularCollider(x, z, 0.55)) return true;
   const nearby = colliderBuckets.get(colliderCellKey(x, z)) || [];
   return nearby.some((box) => x > box.minX && x < box.maxX && z > box.minZ && z < box.maxZ);
@@ -3043,7 +3197,7 @@ function updatePlayer(delta) {
 
     if (!isBlocked(nextX, player.position.z)) player.position.x = nextX;
     if (!isBlocked(player.position.x, nextZ)) player.position.z = nextZ;
-    if (!activeInterior) player.position.y = worldWalkHeight(player.position.x, player.position.z);
+    if (!activeInterior) player.position.y = isUnderground ? RIFTEN_TUNNEL_FLOOR : worldWalkHeight(player.position.x, player.position.z);
 
     // El GLB mira en sentido opuesto al que espera el controlador: quitamos
     // el giro de 180 grados para que el rey mire hacia donde se desplaza.
@@ -3057,7 +3211,7 @@ function updatePlayer(delta) {
     setActiveAnimation(idleAction, 0.8);
   }
 
-  if (!activeInterior) player.position.y = terrainHeight(player.position.x, player.position.z);
+  if (!activeInterior) player.position.y = isUnderground ? RIFTEN_TUNNEL_FLOOR : worldWalkHeight(player.position.x, player.position.z);
   if (mixer) mixer.update(delta);
 }
 
@@ -3161,6 +3315,8 @@ function updateNearby() {
   let best = null;
   let bestDistance = Infinity;
   for (const item of nearbyInteractables(player.position.x, player.position.z)) {
+    if (item.action === "undergroundEnter" && isUnderground) continue;
+    if (item.action === "undergroundExit" && !isUnderground) continue;
     const distance = Math.hypot(player.position.x - item.x, player.position.z - item.z);
     if (distance < item.radius && distance < bestDistance) {
       best = item;
@@ -3171,13 +3327,18 @@ function updateNearby() {
   nearestInteractable = best;
   if (best && !dialogOpen) {
     promptElement.classList.remove("hidden");
-    promptLabel.textContent = best.action === "enter" ? "Entrar: " + best.name : best.action === "exit" ? "Salir al reino" : best.name;
+    promptLabel.textContent = best.action === "enter" ? "Entrar: " + best.name :
+      best.action === "exit" ? "Salir al reino" :
+      best.action === "undergroundEnter" ? "Bajar: " + best.name :
+      best.action === "undergroundExit" ? "Subir a la superficie" : best.name;
   } else {
     promptElement.classList.add("hidden");
   }
 
   if (activeInterior) {
     locationName.textContent = "Interior: " + activeInterior.name;
+  } else if (isUnderground) {
+    locationName.textContent = "Pasajes subterráneos de Riften";
   } else if (player.position.z < -320) {
     locationName.textContent = player.position.x > 35 ? "Colegio de Hibernalia" : "Hibernalia";
   } else if (player.position.x > 275 && player.position.z > -140 && player.position.z < 205) {
@@ -3229,6 +3390,22 @@ function interact() {
   if (dialogOpen) return;
   if (nearestInteractable) {
     if (nearestInteractable.action === "exit") { leaveInterior(); return; }
+    if (nearestInteractable.action === "undergroundEnter") {
+      const destination = nearestInteractable.tunnelPosition;
+      isUnderground = true;
+      player.position.set(destination.x, RIFTEN_TUNNEL_FLOOR, destination.z);
+      cameraYaw = Math.PI;
+      showToast("Entraste a los pasajes subterráneos de Riften.");
+      return;
+    }
+    if (nearestInteractable.action === "undergroundExit") {
+      const destination = nearestInteractable.surfacePosition;
+      isUnderground = false;
+      player.position.set(destination.x, terrainHeight(destination.x, destination.z), destination.z);
+      cameraYaw = Math.PI;
+      showToast("Volviste a las calles de Riften.");
+      return;
+    }
     if (nearestInteractable.action === "enter") { enterInterior(nearestInteractable); return; }
     openDialog(nearestInteractable);
   } else {

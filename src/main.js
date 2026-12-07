@@ -3070,7 +3070,7 @@ function updateCamera(delta) {
       -Math.cos(cameraYaw) * Math.cos(cameraPitch)
     );
     camera.position.lerp(target, 1 - Math.exp(-14 * delta));
-    camera.lookAt(target.clone().add(forward.multiplyScalar(24)));
+    camera.lookAt(target.clone().add(forward.multiplyScalar(2.4)));
     return;
   }
 
